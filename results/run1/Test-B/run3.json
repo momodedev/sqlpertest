@@ -1,0 +1,181 @@
+﻿{
+    "label":  "run3",
+    "measured":  true,
+    "startUtc":  "2026-11-24T10:29:58.8939767Z",
+    "endUtc":  "2026-11-24T10:40:18.4089814Z",
+    "durationSec":  619.53,
+    "ok":  true,
+    "message":  "usp_EPR_Synthetic completed",
+    "cpuMs":  404530,
+    "logicalReads":  15494523,
+    "physicalReads":  5548144,
+    "logicalWrites":  3649575,
+    "tempdb":  {
+                   "readGB":  40.75,
+                   "writeGB":  52.8,
+                   "reads":  521077,
+                   "writes":  1607019,
+                   "avgReadMs":  22.31,
+                   "avgWriteMs":  83.06,
+                   "p95ReadMs":  57.69,
+                   "p95WriteMs":  4238.77,
+                   "maxWriteMs":  10351.96
+               },
+    "benchDb":  {
+                    "ROWS":  {
+                                 "readGB":  1.63,
+                                 "writeGB":  0,
+                                 "avgReadMs":  70.42,
+                                 "avgWriteMs":  4.67
+                             },
+                    "LOG":  {
+                                "readGB":  0,
+                                "writeGB":  0,
+                                "avgReadMs":  null,
+                                "avgWriteMs":  1.5
+                            }
+                },
+    "tempdbPeak":  {
+                       "usedMB":  9708,
+                       "internalMB":  4513.38,
+                       "userMB":  9283.75,
+                       "logUsedMB":  2821.75,
+                       "dataSizeMB":  65536,
+                       "sizeGrowthMB":  {
+                                            "dataMB":  0,
+                                            "logMB":  0
+                                        },
+                       "autogrowEstimate":  0
+                   },
+    "waits":  {
+                  "PAGEIOLATCH":  {
+                                      "ms":  520377,
+                                      "tasks":  15307
+                                  },
+                  "PAGELATCH":  {
+                                    "ms":  148,
+                                    "tasks":  2261
+                                },
+                  "WRITELOG":  {
+                                   "ms":  290,
+                                   "tasks":  20
+                               },
+                  "RESOURCE_SEMAPHORE":  {
+                                             "ms":  0,
+                                             "tasks":  0
+                                         },
+                  "LCK_M":  {
+                                "ms":  20,
+                                "tasks":  104
+                            },
+                  "IO_COMPLETION":  {
+                                        "ms":  1981673,
+                                        "tasks":  665572
+                                    },
+                  "CXPACKET":  {
+                                   "ms":  1856864,
+                                   "tasks":  550362
+                               }
+              },
+    "topWaits":  [
+                     {
+                         "wait":  "IO_COMPLETION",
+                         "ms":  1981673,
+                         "tasks":  665572
+                     },
+                     {
+                         "wait":  "CXPACKET",
+                         "ms":  1856864,
+                         "tasks":  550362
+                     },
+                     {
+                         "wait":  "PAGEIOLATCH_SH",
+                         "ms":  389026,
+                         "tasks":  15150
+                     },
+                     {
+                         "wait":  "PAGEIOLATCH_UP",
+                         "ms":  127901,
+                         "tasks":  92
+                     },
+                     {
+                         "wait":  "LATCH_EX",
+                         "ms":  32256,
+                         "tasks":  347227
+                     },
+                     {
+                         "wait":  "RESERVED_MEMORY_ALLOCATION_EXT",
+                         "ms":  8188,
+                         "tasks":  351473
+                     },
+                     {
+                         "wait":  "PAGEIOLATCH_EX",
+                         "ms":  3450,
+                         "tasks":  65
+                     },
+                     {
+                         "wait":  "CMEMTHREAD",
+                         "ms":  2715,
+                         "tasks":  114
+                     }
+                 ],
+    "cpuPctAvg":  9.73,
+    "cpuPctMax":  58.75,
+    "benchLogP95WriteMs":  null,
+    "osDisks":  {
+                    "D:":  {
+                               "iopsAvg":  0,
+                               "iopsMax":  0,
+                               "iopsP95":  0,
+                               "mbpsAvg":  0,
+                               "mbpsMax":  0,
+                               "readLatMsAvg":  null,
+                               "writeLatMsAvg":  null,
+                               "writeLatMsP95":  null,
+                               "queueAvg":  0,
+                               "queueMax":  0
+                           },
+                    "F:":  {
+                               "iopsAvg":  4,
+                               "iopsMax":  207.74,
+                               "iopsP95":  16.96,
+                               "mbpsAvg":  2.67,
+                               "mbpsMax":  117.89,
+                               "readLatMsAvg":  34.42,
+                               "writeLatMsAvg":  null,
+                               "writeLatMsP95":  null,
+                               "queueAvg":  0.14,
+                               "queueMax":  16
+                           },
+                    "K:":  {
+                               "iopsAvg":  3400.6,
+                               "iopsMax":  5453.37,
+                               "iopsP95":  5098.38,
+                               "mbpsAvg":  153.08,
+                               "mbpsMax":  205.08,
+                               "readLatMsAvg":  30.33,
+                               "writeLatMsAvg":  490.47,
+                               "writeLatMsP95":  4346.28,
+                               "queueAvg":  73.1,
+                               "queueMax":  252
+                           },
+                    "G:":  {
+                               "iopsAvg":  0.01,
+                               "iopsMax":  0.6,
+                               "iopsP95":  0,
+                               "mbpsAvg":  0,
+                               "mbpsMax":  0.03,
+                               "readLatMsAvg":  null,
+                               "writeLatMsAvg":  null,
+                               "writeLatMsP95":  null,
+                               "queueAvg":  0,
+                               "queueMax":  0
+                           }
+                },
+    "samples":  125,
+    "validation":  {
+                       "ResultRows":  13601,
+                       "ResultChecksum":  -2009074824,
+                       "TotalAmount":  6805259093.3244
+                   }
+}

@@ -1,0 +1,134 @@
+﻿{
+    "runId":  "run1",
+    "vm":  "sqlperf-vm",
+    "vmSize":  "Standard_E8ds_v5",
+    "completedUtc":  "2026-11-24T12:16:33.2925117Z",
+    "allPassed":  true,
+    "steps":  [
+                  {
+                      "step":  "baseline",
+                      "ok":  true,
+                      "seconds":  0,
+                      "detail":  {
+                                     "root":  "D:\\SQLTempDB",
+                                     "initTaskInstalled":  true,
+                                     "sqlStartMode":  "Manual",
+                                     "dataFiles":  8
+                                 }
+                  },
+                  {
+                      "step":  "sql-service-restart",
+                      "ok":  true,
+                      "seconds":  2.9,
+                      "detail":  {
+                                     "scenario":  "SqlRestart",
+                                     "ok":  true,
+                                     "seconds":  2.9,
+                                     "root":  "D:\\SQLTempDB",
+                                     "dataFiles":  8,
+                                     "logFiles":  1,
+                                     "problems":  [
+
+                                                  ],
+                                     "sqlState":  "Running",
+                                     "agentState":  "Running",
+                                     "startMode":  "Manual"
+                                 }
+                  },
+                  {
+                      "step":  "ephemeral-folder-lost",
+                      "ok":  true,
+                      "seconds":  164.2,
+                      "detail":  {
+                                     "scenario":  "TempDirLoss",
+                                     "ok":  true,
+                                     "seconds":  164.2,
+                                     "root":  "D:\\SQLTempDB",
+                                     "dataFiles":  8,
+                                     "logFiles":  1,
+                                     "problems":  [
+
+                                                  ],
+                                     "sqlState":  "Running",
+                                     "agentState":  "Running",
+                                     "startMode":  "Manual"
+                                 }
+                  },
+                  {
+                      "step":  "vm-restart",
+                      "ok":  true,
+                      "seconds":  116.7,
+                      "detail":  {
+                                     "checkedUtc":  "2026-11-24T12:11:02.5313862Z",
+                                     "expect":  "Local",
+                                     "ok":  true,
+                                     "osBootUtc":  "2026-11-24T12:10:33.3497910Z",
+                                     "sqlState":  "Running",
+                                     "agentState":  "Running",
+                                     "sqlStartMode":  "Manual",
+                                     "initTaskInstalled":  true,
+                                     "initTaskLastResult":  0,
+                                     "initTaskLastRunUtc":  "2026-11-24T12:10:10.0000000Z",
+                                     "localTempDrive":  "D:",
+                                     "localTempDirExists":  true,
+                                     "sqlStartUtc":  "2026-11-24T12:10:55.8700000Z",
+                                     "dataFiles":  8,
+                                     "logFiles":  1,
+                                     "tempdbPaths":  [
+                                                         "D:\\SQLTempDB\\tempdb.mdf",
+                                                         "D:\\SQLTempDB\\templog.ldf",
+                                                         "D:\\SQLTempDB\\tempdb_mssql_2.ndf",
+                                                         "D:\\SQLTempDB\\temp3.ndf",
+                                                         "D:\\SQLTempDB\\temp4.ndf",
+                                                         "D:\\SQLTempDB\\temp5.ndf",
+                                                         "D:\\SQLTempDB\\temp6.ndf",
+                                                         "D:\\SQLTempDB\\temp7.ndf",
+                                                         "D:\\SQLTempDB\\temp8.ndf"
+                                                     ],
+                                     "benchDbState":  "ONLINE",
+                                     "expectedRoot":  "D:\\SQLTempDB",
+                                     "problems":  [
+
+                                                  ]
+                                 }
+                  },
+                  {
+                      "step":  "vm-deallocate-start",
+                      "ok":  true,
+                      "seconds":  304.6,
+                      "detail":  {
+                                     "checkedUtc":  "2026-11-24T12:15:11.8346442Z",
+                                     "expect":  "Local",
+                                     "ok":  true,
+                                     "osBootUtc":  "2026-11-24T12:13:42.1645910Z",
+                                     "sqlState":  "Running",
+                                     "agentState":  "Running",
+                                     "sqlStartMode":  "Manual",
+                                     "initTaskInstalled":  true,
+                                     "initTaskLastResult":  267009,
+                                     "initTaskLastRunUtc":  "2026-11-24T12:13:13.0000000Z",
+                                     "localTempDrive":  "D:",
+                                     "localTempDirExists":  true,
+                                     "sqlStartUtc":  "2026-11-24T12:14:10.5600000Z",
+                                     "dataFiles":  8,
+                                     "logFiles":  1,
+                                     "tempdbPaths":  [
+                                                         "D:\\SQLTempDB\\tempdb.mdf",
+                                                         "D:\\SQLTempDB\\templog.ldf",
+                                                         "D:\\SQLTempDB\\tempdb_mssql_2.ndf",
+                                                         "D:\\SQLTempDB\\temp3.ndf",
+                                                         "D:\\SQLTempDB\\temp4.ndf",
+                                                         "D:\\SQLTempDB\\temp5.ndf",
+                                                         "D:\\SQLTempDB\\temp6.ndf",
+                                                         "D:\\SQLTempDB\\temp7.ndf",
+                                                         "D:\\SQLTempDB\\temp8.ndf"
+                                                     ],
+                                     "benchDbState":  "ONLINE",
+                                     "expectedRoot":  "D:\\SQLTempDB",
+                                     "problems":  [
+
+                                                  ]
+                                 }
+                  }
+              ]
+}

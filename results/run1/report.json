@@ -1,0 +1,390 @@
+﻿{
+    "runId":  "run1",
+    "generatedUtc":  "2026-11-24T13:18:47.3387486Z",
+    "verdict":  "ADOPT local ephemeral disk for tempdb (tested workload)",
+    "verdictText":  "All configured four-layer checks passed. The performance result applies to the tested workload; see Deep analysis for the local-disk queue and production-validation caveats.",
+    "layers":  {
+                   "consistency":  true,
+                   "performance":  true,
+                   "headroom":  true,
+                   "recoverability":  true
+               },
+    "decision":  "Adopt local ephemeral disk for tempdb",
+    "eprImprovementPct":  51.156521879489283,
+    "tempdbLatencyImprovementPct":  68.33008331856054,
+    "analysisNotes":  [
+                          "Performance results describe the configured workload only; the synthetic workload is not a production EPR forecast.",
+                          "Azure temp-disk utilization uses 1-minute averages; OS logical-disk queue and throughput counters use approximately 5-second samples and different scopes.",
+                          "Layer 3 queue checks cover persistent data/log volumes, not the local tempdb volume; high local-disk queue readings require workload-specific review.",
+                          "The local ephemeral disk is volatile; all durable SQL data must remain on persistent storage."
+                      ],
+    "kpis":  [
+                 {
+                     "name":  "EPR duration (median)",
+                     "unit":  "s",
+                     "B":  619.53,
+                     "C":  302.6,
+                     "improvementPct":  51.156521879489283
+                 },
+                 {
+                     "name":  "EPR duration (min of runs)",
+                     "unit":  "s",
+                     "B":  592.83,
+                     "C":  301.42,
+                     "improvementPct":  49.155744479867749
+                 },
+                 {
+                     "name":  "EPR duration (max of runs)",
+                     "unit":  "s",
+                     "B":  635.01,
+                     "C":  304.18,
+                     "improvementPct":  52.098392151304708
+                 },
+                 {
+                     "name":  "CPU time (query stats)",
+                     "unit":  "s",
+                     "B":  403.98,
+                     "C":  399.806,
+                     "improvementPct":  1.0332194663102221
+                 },
+                 {
+                     "name":  "CPU utilisation, average",
+                     "unit":  "%",
+                     "B":  9.73,
+                     "C":  17.73,
+                     "improvementPct":  null
+                 },
+                 {
+                     "name":  "Logical reads",
+                     "unit":  "pages",
+                     "B":  15495797,
+                     "C":  15484904,
+                     "improvementPct":  0.070296481039342468
+                 },
+                 {
+                     "name":  "Physical reads",
+                     "unit":  "pages",
+                     "B":  5548144,
+                     "C":  5178470,
+                     "improvementPct":  6.6630210030597619
+                 },
+                 {
+                     "name":  "Logical writes",
+                     "unit":  "pages",
+                     "B":  3649575,
+                     "C":  3621341,
+                     "improvementPct":  0.77362432612016463
+                 },
+                 {
+                     "name":  "tempdb read volume",
+                     "unit":  "GB",
+                     "B":  40.75,
+                     "C":  38.03,
+                     "improvementPct":  null
+                 },
+                 {
+                     "name":  "tempdb write volume",
+                     "unit":  "GB",
+                     "B":  52.8,
+                     "C":  52.32,
+                     "improvementPct":  null
+                 },
+                 {
+                     "name":  "tempdb avg read latency",
+                     "unit":  "ms",
+                     "B":  22.31,
+                     "C":  8.43,
+                     "improvementPct":  62.214253697893319
+                 },
+                 {
+                     "name":  "tempdb avg write latency",
+                     "unit":  "ms",
+                     "B":  90.51,
+                     "C":  27.3,
+                     "improvementPct":  69.837587006960561
+                 },
+                 {
+                     "name":  "tempdb P95 read latency",
+                     "unit":  "ms",
+                     "B":  57.69,
+                     "C":  51.8,
+                     "improvementPct":  10.209741723002255
+                 },
+                 {
+                     "name":  "tempdb P95 write latency",
+                     "unit":  "ms",
+                     "B":  4238.77,
+                     "C":  269.38,
+                     "improvementPct":  93.644854521476745
+                 },
+                 {
+                     "name":  "tempdb peak used (data + log)",
+                     "unit":  "GB",
+                     "B":  12.65,
+                     "C":  13.93,
+                     "improvementPct":  null
+                 },
+                 {
+                     "name":  "tempdb internal-object peak (sampled worktable footprint)",
+                     "unit":  "MB",
+                     "B":  4511.69,
+                     "C":  4511.31,
+                     "improvementPct":  null
+                 },
+                 {
+                     "name":  "tempdb autogrowth events (estimate, all runs)",
+                     "unit":  "",
+                     "B":  0,
+                     "C":  0,
+                     "improvementPct":  null
+                 },
+                 {
+                     "name":  "Data file avg read latency",
+                     "unit":  "ms",
+                     "B":  70.42,
+                     "C":  85.64,
+                     "improvementPct":  -21.613178074410676
+                 },
+                 {
+                     "name":  "Data file read volume",
+                     "unit":  "GB",
+                     "B":  1.59,
+                     "C":  1.54,
+                     "improvementPct":  null
+                 },
+                 {
+                     "name":  "Log file avg write latency",
+                     "unit":  "ms",
+                     "B":  1.5,
+                     "C":  1.5,
+                     "improvementPct":  0
+                 },
+                 {
+                     "name":  "Log file P95 write latency",
+                     "unit":  "ms",
+                     "B":  null,
+                     "C":  null,
+                     "improvementPct":  null
+                 },
+                 {
+                     "name":  "Wait PAGEIOLATCH",
+                     "unit":  "s",
+                     "B":  601.626,
+                     "C":  240.039,
+                     "improvementPct":  60.101624597341207
+                 },
+                 {
+                     "name":  "Wait PAGELATCH",
+                     "unit":  "s",
+                     "B":  0.095,
+                     "C":  0.115,
+                     "improvementPct":  -21.052631578947373
+                 },
+                 {
+                     "name":  "Wait WRITELOG",
+                     "unit":  "s",
+                     "B":  0.29,
+                     "C":  0.076,
+                     "improvementPct":  73.793103448275858
+                 },
+                 {
+                     "name":  "Wait RESOURCE_SEMAPHORE",
+                     "unit":  "s",
+                     "B":  0,
+                     "C":  0,
+                     "improvementPct":  null
+                 },
+                 {
+                     "name":  "Wait LCK_M",
+                     "unit":  "s",
+                     "B":  0.031,
+                     "C":  0.014,
+                     "improvementPct":  54.838709677419359
+                 },
+                 {
+                     "name":  "Wait IO_COMPLETION",
+                     "unit":  "s",
+                     "B":  1938.183,
+                     "C":  749.646,
+                     "improvementPct":  61.322228086821525
+                 },
+                 {
+                     "name":  "Wait CXPACKET",
+                     "unit":  "s",
+                     "B":  1870.716,
+                     "C":  866.655,
+                     "improvementPct":  53.672551044626758
+                 }
+             ],
+    "consistencyChecks":  [
+                              {
+                                  "name":  "EPR result identical in all runs of Test B",
+                                  "ok":  true,
+                                  "detail":  "4 runs compared"
+                              },
+                              {
+                                  "name":  "EPR result identical in all runs of Test C",
+                                  "ok":  true,
+                                  "detail":  "4 runs compared"
+                              },
+                              {
+                                  "name":  "EPR result identical between Test B and Test C",
+                                  "ok":  true,
+                                  "detail":  "B: 13601|-2009074824|6805259093.3244 | C: 13601|-2009074824|6805259093.3244"
+                              },
+                              {
+                                  "name":  "tempdb location differs (B on K:, C on the local disk)",
+                                  "ok":  true,
+                                  "detail":  "B: K:\\SQLTempDB | C: D:\\SQLTempDB"
+                              },
+                              {
+                                  "name":  "same workload mode and run count",
+                                  "ok":  true,
+                                  "detail":  "Synthetic, 1 warm-up + 3 measured"
+                              },
+                              {
+                                  "name":  "same VM size",
+                                  "ok":  true,
+                                  "detail":  "Standard_E8ds_v5 | Standard_E8ds_v5"
+                              },
+                              {
+                                  "name":  "same SQL Server build",
+                                  "ok":  true,
+                                  "detail":  "15.0.4470.1 | 15.0.4470.1"
+                              },
+                              {
+                                  "name":  "same max server memory (MB)",
+                                  "ok":  true,
+                                  "detail":  "16384 | 16384"
+                              },
+                              {
+                                  "name":  "same max degree of parallelism",
+                                  "ok":  true,
+                                  "detail":  "8 | 8"
+                              },
+                              {
+                                  "name":  "same cost threshold for parallelism",
+                                  "ok":  true,
+                                  "detail":  "50 | 50"
+                              },
+                              {
+                                  "name":  "same tempdb layout (file count, size, growth)",
+                                  "ok":  true,
+                                  "detail":  "B: 8 data files x 8192 MB (1024 MB), log 8192 MB (1024 MB) | C: 8 data files x 8192 MB (1024 MB), log 8192 MB (1024 MB)"
+                              },
+                              {
+                                  "name":  "same benchmark database settings",
+                                  "ok":  true,
+                                  "detail":  "{\"name\":\"EprBench\",\"compatibility_level\":150,\"recovery_model_desc\":\"SIMPLE\",\"is_read_committed_snapshot_on\":false,\"is_auto_create_stats_on\":true}"
+                              },
+                              {
+                                  "name":  "same data / log file locations (persistent disks)",
+                                  "ok":  true,
+                                  "detail":  "F:\\SQLData\\EprBench_data.mdf,G:\\SQLLog\\EprBench_log.ldf"
+                              },
+                              {
+                                  "name":  "same data volume (FactRows)",
+                                  "ok":  true,
+                                  "detail":  "8000000 | 8000000"
+                              }
+                          ],
+    "headroomChecks":  [
+                           {
+                               "name":  "Capacity rule: local disk \u003e= max observed B/C peak x 1.25",
+                               "ok":  true,
+                               "detail":  "local disk 300 GB | max observed peak 13.9 GB (B 12.7, C 13.9) x 1.25 = 17.4 GB"
+                           },
+                           {
+                               "name":  "No frequent tempdb autogrowth in C (\u003c= 3 per run)",
+                               "ok":  true,
+                               "detail":  "0.0 per run"
+                           },
+                           {
+                               "name":  "data volume F: average queue \u003c= 2",
+                               "ok":  true,
+                               "detail":  "avg 0.67, max 41"
+                           },
+                           {
+                               "name":  "log volume G: average queue \u003c= 2",
+                               "ok":  true,
+                               "detail":  "avg 0, max 0"
+                           },
+                           {
+                               "name":  "Data Disk IOPS Consumed Percentage [LUN0-data]: no \u003e= 95% stretch of 5 min, headroom \u003e= 20%",
+                               "ok":  true,
+                               "detail":  "p95 0%, max 0%, minutes \u003e= 95%: 0 (longest 0), headroom 100%"
+                           },
+                           {
+                               "name":  "Data Disk IOPS Consumed Percentage [LUN1-log]: no \u003e= 95% stretch of 5 min, headroom \u003e= 20%",
+                               "ok":  true,
+                               "detail":  "p95 0%, max 0%, minutes \u003e= 95%: 0 (longest 0), headroom 100%"
+                           },
+                           {
+                               "name":  "Data Disk Bandwidth Consumed Percentage [LUN0-data]: no \u003e= 95% stretch of 5 min, headroom \u003e= 20%",
+                               "ok":  true,
+                               "detail":  "p95 0%, max 0%, minutes \u003e= 95%: 0 (longest 0), headroom 100%"
+                           },
+                           {
+                               "name":  "Data Disk Bandwidth Consumed Percentage [LUN1-log]: no \u003e= 95% stretch of 5 min, headroom \u003e= 20%",
+                               "ok":  true,
+                               "detail":  "p95 0%, max 0%, minutes \u003e= 95%: 0 (longest 0), headroom 100%"
+                           },
+                           {
+                               "name":  "VM Uncached IOPS Consumed Percentage [vm]: no \u003e= 95% stretch of 5 min, headroom \u003e= 20%",
+                               "ok":  true,
+                               "detail":  "p95 0%, max 0%, minutes \u003e= 95%: 0 (longest 0), headroom 100%"
+                           },
+                           {
+                               "name":  "VM Uncached Bandwidth Consumed Percentage [vm]: no \u003e= 95% stretch of 5 min, headroom \u003e= 20%",
+                               "ok":  true,
+                               "detail":  "p95 0%, max 0%, minutes \u003e= 95%: 0 (longest 0), headroom 100%"
+                           },
+                           {
+                               "name":  "VM Cached IOPS Consumed Percentage [vm]: no \u003e= 95% stretch of 5 min, headroom \u003e= 20%",
+                               "ok":  true,
+                               "detail":  "p95 0%, max 0%, minutes \u003e= 95%: 0 (longest 0), headroom 100%"
+                           },
+                           {
+                               "name":  "VM Cached Bandwidth Consumed Percentage [vm]: no \u003e= 95% stretch of 5 min, headroom \u003e= 20%",
+                               "ok":  true,
+                               "detail":  "p95 2%, max 2%, minutes \u003e= 95%: 0 (longest 0), headroom 98%"
+                           },
+                           {
+                               "name":  "Temp Disk IOPS Consumed Percentage (derived) [vm]: no \u003e= 95% stretch of 5 min, headroom \u003e= 20%",
+                               "ok":  true,
+                               "detail":  "p95 34.32%, max 34.32%, minutes \u003e= 95%: 0 (longest 0), headroom 65.7%"
+                           },
+                           {
+                               "name":  "Temp Disk Bandwidth Consumed Percentage (derived) [vm]: no \u003e= 95% stretch of 5 min, headroom \u003e= 20%",
+                               "ok":  true,
+                               "detail":  "p95 72.42%, max 72.42%, minutes \u003e= 95%: 0 (longest 0), headroom 27.6%"
+                           }
+                       ],
+    "recoverabilityChecks":  [
+                                 {
+                                     "name":  "baseline",
+                                     "ok":  true,
+                                     "detail":  "0 s"
+                                 },
+                                 {
+                                     "name":  "sql-service-restart",
+                                     "ok":  true,
+                                     "detail":  "3 s"
+                                 },
+                                 {
+                                     "name":  "ephemeral-folder-lost",
+                                     "ok":  true,
+                                     "detail":  "164 s"
+                                 },
+                                 {
+                                     "name":  "vm-restart",
+                                     "ok":  true,
+                                     "detail":  "117 s"
+                                 },
+                                 {
+                                     "name":  "vm-deallocate-start",
+                                     "ok":  true,
+                                     "detail":  "305 s"
+                                 }
+                             ]
+}

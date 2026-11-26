@@ -1,0 +1,302 @@
+﻿{
+    "capturedUtc":  "2026-11-24T09:56:58.4681873Z",
+    "computerName":  "sqlperfvm",
+    "windows":  {
+                    "caption":  "Microsoft Windows Server 2022 Datacenter",
+                    "version":  "10.0.20348",
+                    "build":  "20348",
+                    "powerPlan":  "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)"
+                },
+    "sql":  {
+                "Version":  "Microsoft SQL Server 2019 (RTM-CU32-GDR) (KB5090407) - 15.0.4470.1 (X64) \n\tApr 15 2026 14:07:30 \n\tCopyright (C) 2019 Microsoft Corporation\n\tDeveloper Edition (64-bit) on Windows Server 2022 Datacenter 10.0 \u003cX64\u003e (Build 20348: ) (Hypervisor)\n",
+                "ProductVersion":  "15.0.4470.1",
+                "ProductLevel":  "RTM",
+                "ProductUpdateLevel":  "CU32",
+                "Edition":  "Developer Edition (64-bit)",
+                "SqlServerStartTime":  "\/Date(1795513723233)\/",
+                "CpuCount":  8,
+                "PhysicalMemoryMB":  65530
+            },
+    "spConfigure":  [
+                        {
+                            "name":  "cost threshold for parallelism",
+                            "value_in_use":  50
+                        },
+                        {
+                            "name":  "max degree of parallelism",
+                            "value_in_use":  8
+                        },
+                        {
+                            "name":  "max server memory (MB)",
+                            "value_in_use":  16384
+                        },
+                        {
+                            "name":  "min server memory (MB)",
+                            "value_in_use":  16
+                        },
+                        {
+                            "name":  "optimize for ad hoc workloads",
+                            "value_in_use":  0
+                        }
+                    ],
+    "tempdbFiles":  [
+                        {
+                            "name":  "tempdev",
+                            "physical_name":  "K:\\SQLTempDB\\tempdb.mdf",
+                            "type_desc":  "ROWS",
+                            "size_mb":  8192,
+                            "growth":  "1024 MB",
+                            "max_size":  -1
+                        },
+                        {
+                            "name":  "temp2",
+                            "physical_name":  "K:\\SQLTempDB\\tempdb_mssql_2.ndf",
+                            "type_desc":  "ROWS",
+                            "size_mb":  8192,
+                            "growth":  "1024 MB",
+                            "max_size":  -1
+                        },
+                        {
+                            "name":  "temp3",
+                            "physical_name":  "K:\\SQLTempDB\\temp3.ndf",
+                            "type_desc":  "ROWS",
+                            "size_mb":  8192,
+                            "growth":  "1024 MB",
+                            "max_size":  -1
+                        },
+                        {
+                            "name":  "temp4",
+                            "physical_name":  "K:\\SQLTempDB\\temp4.ndf",
+                            "type_desc":  "ROWS",
+                            "size_mb":  8192,
+                            "growth":  "1024 MB",
+                            "max_size":  -1
+                        },
+                        {
+                            "name":  "temp5",
+                            "physical_name":  "K:\\SQLTempDB\\temp5.ndf",
+                            "type_desc":  "ROWS",
+                            "size_mb":  8192,
+                            "growth":  "1024 MB",
+                            "max_size":  -1
+                        },
+                        {
+                            "name":  "temp6",
+                            "physical_name":  "K:\\SQLTempDB\\temp6.ndf",
+                            "type_desc":  "ROWS",
+                            "size_mb":  8192,
+                            "growth":  "1024 MB",
+                            "max_size":  -1
+                        },
+                        {
+                            "name":  "temp7",
+                            "physical_name":  "K:\\SQLTempDB\\temp7.ndf",
+                            "type_desc":  "ROWS",
+                            "size_mb":  8192,
+                            "growth":  "1024 MB",
+                            "max_size":  -1
+                        },
+                        {
+                            "name":  "temp8",
+                            "physical_name":  "K:\\SQLTempDB\\temp8.ndf",
+                            "type_desc":  "ROWS",
+                            "size_mb":  8192,
+                            "growth":  "1024 MB",
+                            "max_size":  -1
+                        },
+                        {
+                            "name":  "templog",
+                            "physical_name":  "K:\\SQLTempDB\\templog.ldf",
+                            "type_desc":  "LOG",
+                            "size_mb":  8192,
+                            "growth":  "1024 MB",
+                            "max_size":  -1
+                        }
+                    ],
+    "benchDbFiles":  [
+                         {
+                             "name":  "EprBench_data",
+                             "physical_name":  "F:\\SQLData\\EprBench_data.mdf",
+                             "type_desc":  "ROWS",
+                             "size_mb":  2048
+                         },
+                         {
+                             "name":  "EprBench_log",
+                             "physical_name":  "G:\\SQLLog\\EprBench_log.ldf",
+                             "type_desc":  "LOG",
+                             "size_mb":  8192
+                         }
+                     ],
+    "benchDb":  [
+                    {
+                        "name":  "EprBench",
+                        "compatibility_level":  150,
+                        "recovery_model_desc":  "SIMPLE",
+                        "is_read_committed_snapshot_on":  false,
+                        "is_auto_create_stats_on":  true
+                    }
+                ],
+    "vm":  {
+               "name":  "sqlperf-vm",
+               "vmSize":  "Standard_E8ds_v5",
+               "location":  "southeastasia",
+               "zone":  "",
+               "osType":  "Windows",
+               "resourceDiskMB":  "9728",
+               "osDisk":  {
+                              "sizeGB":  "256",
+                              "caching":  "ReadWrite",
+                              "sku":  "Premium_LRS"
+                          },
+               "dataDisks":  [
+                                 {
+                                     "lun":  3,
+                                     "name":  "disk-sqlperf-vm-backup",
+                                     "sizeGB":  512,
+                                     "caching":  "None",
+                                     "sku":  "Premium_LRS",
+                                     "tier":  "P20",
+                                     "provisionedIops":  2300,
+                                     "provisionedMBps":  150
+                                 },
+                                 {
+                                     "lun":  2,
+                                     "name":  "disk-sqlperf-vm-tempdb",
+                                     "sizeGB":  1024,
+                                     "caching":  "None",
+                                     "sku":  "Premium_LRS",
+                                     "tier":  "P30",
+                                     "provisionedIops":  5000,
+                                     "provisionedMBps":  200
+                                 },
+                                 {
+                                     "lun":  1,
+                                     "name":  "disk-sqlperf-vm-log",
+                                     "sizeGB":  512,
+                                     "caching":  "None",
+                                     "sku":  "Premium_LRS",
+                                     "tier":  "P20",
+                                     "provisionedIops":  2300,
+                                     "provisionedMBps":  150
+                                 },
+                                 {
+                                     "lun":  0,
+                                     "name":  "disk-sqlperf-vm-data",
+                                     "sizeGB":  1024,
+                                     "caching":  "ReadOnly",
+                                     "sku":  "Premium_LRS",
+                                     "tier":  "P30",
+                                     "provisionedIops":  5000,
+                                     "provisionedMBps":  200
+                                 }
+                             ]
+           },
+    "volumes":  [
+                    {
+                        "drive":  "C:",
+                        "label":  "Windows",
+                        "fs":  "NTFS",
+                        "sizeGB":  126.4,
+                        "freeGB":  102.9,
+                        "allocationUnitKB":  4,
+                        "diskNumber":  0,
+                        "lun":  0
+                    },
+                    {
+                        "drive":  "D:",
+                        "label":  "Temporary Storage",
+                        "fs":  "NTFS",
+                        "sizeGB":  300,
+                        "freeGB":  290.4,
+                        "allocationUnitKB":  4,
+                        "diskNumber":  1,
+                        "lun":  1
+                    },
+                    {
+                        "drive":  "E:",
+                        "label":  "",
+                        "fs":  "",
+                        "sizeGB":  0,
+                        "freeGB":  0,
+                        "allocationUnitKB":  null,
+                        "diskNumber":  null,
+                        "lun":  null
+                    },
+                    {
+                        "drive":  "F:",
+                        "label":  "SQLData",
+                        "fs":  "NTFS",
+                        "sizeGB":  1024,
+                        "freeGB":  1021.9,
+                        "allocationUnitKB":  64,
+                        "diskNumber":  5,
+                        "lun":  0
+                    },
+                    {
+                        "drive":  "G:",
+                        "label":  "SQLLog",
+                        "fs":  "NTFS",
+                        "sizeGB":  512,
+                        "freeGB":  503.9,
+                        "allocationUnitKB":  64,
+                        "diskNumber":  4,
+                        "lun":  1
+                    },
+                    {
+                        "drive":  "H:",
+                        "label":  "SQLBackup",
+                        "fs":  "NTFS",
+                        "sizeGB":  512,
+                        "freeGB":  511.9,
+                        "allocationUnitKB":  64,
+                        "diskNumber":  2,
+                        "lun":  3
+                    },
+                    {
+                        "drive":  "K:",
+                        "label":  "SQLTempDB",
+                        "fs":  "NTFS",
+                        "sizeGB":  1024,
+                        "freeGB":  951.9,
+                        "allocationUnitKB":  64,
+                        "diskNumber":  3,
+                        "lun":  2
+                    }
+                ],
+    "benchConfig":  {
+                        "DataDrive":  "F:",
+                        "LogDrive":  "G:",
+                        "BackupDrive":  "H:",
+                        "TempDbDrive":  "K:",
+                        "LocalTempDrive":  "D:",
+                        "Luns":  {
+                                     "backup":  3,
+                                     "data":  0,
+                                     "log":  1,
+                                     "tempdb":  2
+                                 },
+                        "TempDbFolderName":  "SQLTempDB",
+                        "TempDbFileCount":  8,
+                        "TempDbFileSizeMB":  8192,
+                        "TempDbLogSizeMB":  8192,
+                        "TempDbGrowthMB":  1024,
+                        "MaxServerMemoryMB":  16384,
+                        "MaxDop":  8,
+                        "CostThreshold":  50,
+                        "BenchDb":  "EprBench",
+                        "BenchLogSizeMB":  8192,
+                        "FactRows":  8000000,
+                        "SpillGrantPercent":  1,
+                        "EprPasses":  3,
+                        "EprRowPadBytes":  450,
+                        "AgentJobName":  "EPR_Synthetic_Job",
+                        "WorkloadMode":  "Synthetic",
+                        "EprCommand":  "",
+                        "ValidationQuery":  "",
+                        "ClearCacheBetweenRuns":  true,
+                        "UploadToBlob":  false,
+                        "StorageAccount":  null,
+                        "ResultsContainer":  null,
+                        "AlertWebhookUrl":  ""
+                    }
+}

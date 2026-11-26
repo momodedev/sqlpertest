@@ -1,0 +1,143 @@
+﻿{
+    "test":  "B",
+    "runId":  "run1",
+    "workloadMode":  "Synthetic",
+    "tempdbRoot":  "K:\\SQLTempDB",
+    "measuredRuns":  3,
+    "warmupRuns":  1,
+    "completedUtc":  "2026-11-24T10:40:28.3081784Z",
+    "durationSec":  {
+                        "values":  [
+                                       635.01,
+                                       592.83,
+                                       619.53
+                                   ],
+                        "median":  619.53
+                    },
+    "median":  {
+                   "durationSec":  619.53,
+                   "cpuMs":  403980,
+                   "logicalReads":  15495797,
+                   "physicalReads":  5548144,
+                   "logicalWrites":  3649575,
+                   "tempdbInternalPeakMB":  4511.69,
+                   "tempdbReadGB":  40.75,
+                   "tempdbWriteGB":  52.8,
+                   "tempdbAvgReadMs":  22.31,
+                   "tempdbAvgWriteMs":  90.51,
+                   "tempdbP95ReadMs":  57.69,
+                   "tempdbP95WriteMs":  4238.77,
+                   "dataDiskAvgReadMs":  70.42,
+                   "dataDiskReadGB":  1.59,
+                   "logAvgWriteMs":  1.5,
+                   "logP95WriteMs":  null,
+                   "waitMs":  {
+                                  "PAGEIOLATCH":  601626,
+                                  "PAGELATCH":  95,
+                                  "WRITELOG":  290,
+                                  "RESOURCE_SEMAPHORE":  0,
+                                  "LCK_M":  31,
+                                  "IO_COMPLETION":  1938183,
+                                  "CXPACKET":  1870716
+                              },
+                   "tempdbPeakUsedMB":  9708,
+                   "cpuPctAvg":  9.73
+               },
+    "peak":  {
+                 "tempdbUsedPlusLogMB":  12948.84,
+                 "tempdbPeakGB":  12.65,
+                 "autogrowEstimateTotal":  0
+             },
+    "consistency":  {
+                        "identical":  true,
+                        "runsCompared":  4,
+                        "keys":  [
+                                     "13601|-2009074824|6805259093.3244"
+                                 ]
+                    },
+    "tempdbVolume":  {
+                         "drive":  "K:",
+                         "sizeGB":  1023.98,
+                         "freeGB":  951.88
+                     },
+    "osDisksMedian":  {
+                          "D:":  {
+                                     "iopsAvg":  0,
+                                     "iopsMax":  0,
+                                     "iopsP95":  0,
+                                     "mbpsAvg":  0,
+                                     "mbpsMax":  0,
+                                     "readLatMsAvg":  null,
+                                     "writeLatMsAvg":  0.47,
+                                     "writeLatMsP95":  1.51,
+                                     "queueAvg":  0,
+                                     "queueMax":  0
+                                 },
+                          "F:":  {
+                                     "iopsAvg":  4,
+                                     "iopsMax":  191.22,
+                                     "iopsP95":  16.96,
+                                     "mbpsAvg":  2.67,
+                                     "mbpsMax":  117.89,
+                                     "readLatMsAvg":  34.42,
+                                     "writeLatMsAvg":  null,
+                                     "writeLatMsP95":  null,
+                                     "queueAvg":  0.14,
+                                     "queueMax":  16
+                                 },
+                          "K:":  {
+                                     "iopsAvg":  3400.6,
+                                     "iopsMax":  5492.46,
+                                     "iopsP95":  5098.11,
+                                     "mbpsAvg":  153.08,
+                                     "mbpsMax":  213.72,
+                                     "readLatMsAvg":  30.33,
+                                     "writeLatMsAvg":  520.24,
+                                     "writeLatMsP95":  4346.28,
+                                     "queueAvg":  73.1,
+                                     "queueMax":  253
+                                 },
+                          "G:":  {
+                                     "iopsAvg":  0.01,
+                                     "iopsMax":  0.8,
+                                     "iopsP95":  0,
+                                     "mbpsAvg":  0,
+                                     "mbpsMax":  0.03,
+                                     "readLatMsAvg":  null,
+                                     "writeLatMsAvg":  null,
+                                     "writeLatMsP95":  null,
+                                     "queueAvg":  0,
+                                     "queueMax":  0
+                                 }
+                      },
+    "runs":  [
+                 {
+                     "label":  "warmup1",
+                     "durationSec":  587.42,
+                     "ok":  true,
+                     "startUtc":  "2026-11-24T09:57:13.7569801Z",
+                     "endUtc":  "2026-11-24T10:07:01.1750013Z"
+                 },
+                 {
+                     "label":  "run1",
+                     "durationSec":  635.01,
+                     "ok":  true,
+                     "startUtc":  "2026-11-24T10:07:52.4456664Z",
+                     "endUtc":  "2026-11-24T10:18:27.4532987Z"
+                 },
+                 {
+                     "label":  "run2",
+                     "durationSec":  592.83,
+                     "ok":  true,
+                     "startUtc":  "2026-11-24T10:19:15.0595846Z",
+                     "endUtc":  "2026-11-24T10:29:07.8932794Z"
+                 },
+                 {
+                     "label":  "run3",
+                     "durationSec":  619.53,
+                     "ok":  true,
+                     "startUtc":  "2026-11-24T10:29:58.8939767Z",
+                     "endUtc":  "2026-11-24T10:40:18.4089814Z"
+                 }
+             ]
+}

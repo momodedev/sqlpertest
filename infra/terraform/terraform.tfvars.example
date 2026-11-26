@@ -1,0 +1,28 @@
+subscription_id = "00000000-0000-0000-0000-000000000000"
+location        = "southeastasia"
+name_prefix     = "sqlperf"
+vm_size         = "Standard_E8ds_v5"
+
+# SQL Server 2019 Developer on Windows Server 2022. Use standard-gen2 / enterprise-gen2 for licensed editions.
+sql_image_offer = "sql2019-ws2022"
+sql_image_sku   = "sqldev-gen2"
+
+# Leave admin_password unset to get a generated one: terraform output -raw admin_password
+# allowed_rdp_cidrs = ["203.0.113.10/32"]
+
+# Cost safety net
+enable_auto_shutdown = false
+
+# Deploy into an EXISTING resource group (needed when policy blocks networking writes in new resource groups)
+# create_resource_group = false
+# resource_group_name   = "rg-existing-name"
+
+# Optional Blob archive for results (off by default; many policies disable public/shared-key storage access).
+# Results are normally pulled through 'az vm run-command', so this is not needed.
+# create_results_storage = true
+
+# Only needed when an Azure Policy demands tags on resource groups / resources
+# required_tags = {
+#   "Created By" = "you@contoso.com"
+#   "Created On" = "2026-01-01"
+# }

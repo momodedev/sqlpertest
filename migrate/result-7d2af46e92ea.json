@@ -1,0 +1,17 @@
+﻿{
+    "Run":  "7d2af46e92ea",
+    "Status":  "Failed",
+    "Steps":  [
+                  {
+                      "Side":  "src",
+                      "Phase":  "CloseShare",
+                      "Seconds":  44.9,
+                      "Evidence":  {
+                                       "Closed":  true
+                                   }
+                  }
+              ],
+    "StartedUtc":  "2026-11-25T07:51:37.2941070Z",
+    "Error":  "src/Init failed (exit 1): System error thrown for RunAs user \u0027sqlmigadmin\u0027. Error code: 1 and message: \u0027Incorrect function.\u0027. Refer: https://aka.ms/systemerrorcodes. For RunAs to work properly, contact admin of VM and make sure user is added on the VM, user has access to resources accessed by the Run Command (Directories, Files, Network etc.), and \u0027Secondary Logon\u0027 service is running on the VM. Refer: https://aka.ms/RunCommandManagedWindows RunCommand script execution completed",
+    "EndedUtc":  "2026-11-25T07:53:08.3224782Z"
+}
