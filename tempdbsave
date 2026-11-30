@@ -1,0 +1,836 @@
+User: Explain the entire process and steps of the experiment in folder named migrate in detail.
+
+Copilot: I’ll trace the lab from deployment through cutover and compare the scripts with the saved results to distinguish what the experiment tests from what the recorded runs actually showed.
+
+Read , lines 1 to 200
+Completed with input: {
+  "path": "C:\\Users\\v-chengzhiz\\OneDrive - Microsoft\\Documents\\sqlpertest\\migrate\\Invoke-Rehearsal.ps1",
+  "view_range": [
+    1,
+    200
+  ]
+}
+
+Read 
+Completed with input: {
+  "path": "C:\\Users\\v-chengzhiz\\OneDrive - Microsoft\\Documents\\sqlpertest\\migrate\\README.md"
+}
+
+Read 
+Completed with input: {
+  "path": "C:\\Users\\v-chengzhiz\\OneDrive - Microsoft\\Documents\\sqlpertest\\migrate\\Deploy-Lab.ps1"
+}
+
+Read , lines 1 to 190
+Completed with input: {
+  "path": "C:\\Users\\v-chengzhiz\\OneDrive - Microsoft\\Documents\\sqlpertest\\migrate\\Run-Guest.ps1",
+  "view_range": [
+    1,
+    190
+  ]
+}
+
+Read 
+Completed with input: {
+  "path": "C:\\Users\\v-chengzhiz\\OneDrive - Microsoft\\Documents\\sqlpertest\\migrate\\infra\\lab.bicep"
+}
+
+Find files matching `migrate/**`
+
+Read , line 182 to the end
+Completed with input: {
+  "path": "C:\\Users\\v-chengzhiz\\OneDrive - Microsoft\\Documents\\sqlpertest\\migrate\\Run-Guest.ps1",
+  "view_range": [
+    182,
+    -1
+  ]
+}
+
+Read 
+Completed with input: {
+  "path": "C:\\Users\\v-chengzhiz\\OneDrive - Microsoft\\Documents\\sqlpertest\\migrate\\Azure.ps1"
+}
+
+Read 
+Completed with input: {
+  "path": "C:\\Users\\v-chengzhiz\\OneDrive - Microsoft\\Documents\\sqlpertest\\migrate\\Set-LabSqlAccess.ps1"
+}
+
+Read , lines 1 to 260
+Completed with input: {
+  "path": "C:\\Users\\v-chengzhiz\\OneDrive - Microsoft\\Documents\\sqlpertest\\migrate\\result-580f4bd8922f.json",
+  "view_range": [
+    1,
+    260
+  ]
+}
+
+Read , lines 1 to 260
+Completed with input: {
+  "path": "C:\\Users\\v-chengzhiz\\OneDrive - Microsoft\\Documents\\sqlpertest\\migrate\\result-7d2af46e92ea.json",
+  "view_range": [
+    1,
+    260
+  ]
+}
+
+Read , lines 1 to 65
+Completed with input: {
+  "path": "C:\\Users\\v-chengzhiz\\OneDrive - Microsoft\\Documents\\sqlpertest\\README.md",
+  "view_range": [
+    1,
+    65
+  ]
+}
+
+The `migrate folder` contains a **side-by-side SQL Server migration rehearsal**. It creates a new source VM (`Standard_E32bs_v5`) and a new target VM (`Standard_E32bds_v5`), moves two synthetic databases using native SQL Server backups, and tests what happens if you switch back to the source before or after writing to the target.
+
+**The scripts describe an end-to-end migration, but the two saved runs both stopped at source initialization.** Neither run verified backup, restore, cutover, or rollback. This lab is also separate from the `repository’s tempdb benchmark`: it does not compare the two VM sizes for performance or move `tempdb` to local storage.
+
+## 1. Deploy two isolated SQL Server VMs
+
+`Deploy-Lab.ps1` takes an Azure subscription, an existing approved resource group, a region, and a lab-only Windows administrator password. It resolves the latest SQL Server 2019 Developer image on Windows Server 2022 to a specific version so both VMs use the same image. It compiles the Bicep template, refuses to proceed if the resource group already contains a `sqlmig-*` resource, and submits the template for Azure Resource Manager validation. **Without `-Apply`, it stops after validation.** With `-Apply`, it submits an incremental deployment and waits for it to finish.
+
+`lab.bicep` defines the following:
+
+| Component | Configuration |
+|---|---|
+| Source | `sqlmig-src`, `Standard_E32bs_v5`, private IP `10.243.53.4` |
+| Target | `sqlmig-dst`, `Standard_E32bds_v5`, private IP `10.243.53.5` |
+| Network | Private lab subnet, no public IPs, and an inbound rule allowing only target-to-source SMB on TCP 445 |
+| Storage on each VM | Managed OS disk and three 32 GiB Premium SSD managed disks for database data (`F:`), transaction logs (`L:`), and backups (`B:`) |
+
+The lab keeps durable SQL files off local temporary disks. The `lab README` calls for Windows PowerShell, Azure CLI with Bicep, deployment permissions, and enough quota for 64 additional regional vCPUs and 32 per family. Having quota does not guarantee capacity in the selected region.
+
+## 2. Start a run and initialize both SQL instances
+
+`Invoke-Rehearsal.ps1` checks that both VMs have the expected lab tags, VM sizes, and successful provisioning state. It generates a unique 12-character run ID and separate passwords for the temporary SMB account and synthetic SQL login. The run ID goes into the database names (`Orders_<run>` and `Billing_<run>`), backup paths, job and login names, and the `result-<run>.json` filename. A retry is a **new rehearsal**, not a continuation of the failed one.
+
+The controller dispatches each phase through **Azure Managed Run Command**. `Azure.ps1` handles ARM authentication and requests. The controller passes secrets as protected parameters, waits for a successful exit and a structured `SQLMIG=` output marker, and saves each completed phase’s time and evidence.
+
+Initialization has two parts:
+
+1. **`GrantSql` on both VMs.** `Set-LabSqlAccess.ps1` runs a temporary scheduled task as the lab Windows administrator to grant `NT AUTHORITY\SYSTEM` SQL Server `sysadmin` membership for the guest phases. It unregisters the task afterward. This is how the current scripts avoid relying on Managed Run Command’s `RunAs` option.
+2. **`Init` on both VMs.** `Run-Guest.ps1` enables mixed-mode authentication if needed, starts SQL Server Agent, identifies the three managed disks, and formats them only if they are raw. It creates the same synthetic SQL login with the same SID on both servers so the restored database user maps to the target login. It also creates a disabled Agent smoke job to be started on demand later. On the source only, it creates an encrypted SMB share with a read-only transfer account and a firewall rule restricted to the target IP.
+
+Before creating any databases, the controller compares the SQL build, edition, and collation reported by the two VMs.
+
+## 3. Seed, copy, and restore the databases
+
+For **each** database, the source creates a `dbo.Probe` table, inserts 10,000 deterministic rows, and sets the recovery model to `FULL`. The rehearsal then follows this sequence:
+
+| Order | Source phase | Target phase | What it tests |
+|---|---|---|---|
+| 1 | `Seed` creates a full backup (`.bak`) of the 10,000-row baseline. | `CopyFull` restores it with `NORECOVERY`, placing the `.mdf` on `F:` and the `.ldf` on `L:`. | The target can restore the baseline onto its own managed disks. |
+| 2 | `Stage` inserts row `10001` (`log-sync`) and takes a transaction-log backup (`.trn`). | `CopyLog` applies the synchronization log with `NORECOVERY`. | Changes made after the full backup can be carried forward. |
+| 3 | `Finalize` inserts row `10002` (`final-log`) and takes the final transaction-log backup. The harness stops writing to the source. | `CopyFinal` applies the final log with `NORECOVERY`. | The target receives the last source change before it opens for use. |
+
+For every copied file, the target compares the source and destination **SHA-256 file hashes** and runs `RESTORE VERIFYONLY WITH CHECKSUM` before restoring it. The full restore checks the expected logical data and log files, refuses to overwrite an existing target database, and never uses `WITH REPLACE`.
+
+Both databases must remain **`RESTORING` through all three copy phases**. `NORECOVERY` keeps them unavailable to clients but ready for the next log backup. The source stays online: the lab simulates a write freeze because the harness is the only writer, not because SQL Server blocks other writers.
+
+## 4. Recover, validate, and rehearse rollback
+
+1. **Recover the target.** `Recover` first checks that **both** databases have the final log in restore history. It then runs `RESTORE ... WITH RECOVERY`, requires both databases to be `ONLINE`, runs `DBCC CHECKDB`, checks managed file placement, and starts the Agent smoke job on demand. The job must report success.
+2. **Read the target as the synthetic application login.** The target probe must authenticate and read both databases. Each must contain **10,002 rows**, including both source markers and no target-write marker. The probe hashes the ordered IDs and payloads so equal row counts alone are not enough to pass.
+3. **Test rollback before target writes.** The harness selects the source for a read probe and compares each database’s row count, payload hash, and markers with the recovered target. A match shows that the source can still serve the same tested data at that point. This is a local SQL probe on each host, **not** a DNS change, application connection-string switch, or real client failover.
+4. **Demonstrate why rollback changes after target writes.** The harness inserts row `10003` (`target-write`) into each target database using the synthetic login. The target must now show **10,003 rows per database**; the source must still show **10,002** and no target marker. Switching back at that point would leave the target-only commits behind unless they were reconciled or migrated back.
+
+`CutoverElapsedSeconds` is measured from the start of `Finalize` through completion of the first target read probe. It includes final backups, transfer, restore, validation, and Azure Run Command overhead. **It is not a production downtime estimate.**
+
+## 5. Clean up and interpret the saved results
+
+Whether the run passes or fails, the controller attempts to remove the source SMB share, transfer account, and temporary firewall rule, and to revoke the temporary SQL `sysadmin` membership on both VMs. A cleanup error marks the run as failed. The VMs, disks, databases, backup files, and managed Run Command resources are retained for review; the lab can continue incurring charges. Cleanup of Azure resources should be approved and limited to the lab, not the shared resource group.
+
+| Saved result | What actually happened |
+|---|---|
+| `result-7d2af46e92ea.json` | `src/Init` failed before seeding. Managed Run Command reported `Incorrect function` while trying to run as `sqlmigadmin`. The share-cleanup phase returned `Closed: true`. |
+| `result-580f4bd8922f.json` | A later attempt confirmed that Windows Secondary Logon was running on both VMs, but `src/Init` failed with the same `RunAs` error. The share-cleanup phase again returned `Closed: true`. |
+
+Those reports record the older `RunAs` flow, not the current `GrantSql`/`RevokeSql` flow. **There is no saved end-to-end pass for the current implementation.** A passing run would demonstrate the backup chain, data parity, and rollback boundary for these two synthetic databases. It would still leave production work to validate: draining real writers, coordinating existing log-backup jobs so no logs are skipped, migrating instance-level dependencies such as jobs and certificates, testing actual application connectivity, verifying a new target backup, and retaining the source until rollback is no longer needed.
+
+User: The Microsoft CFTL for DB suggest the below approaches for migration SQLServer DB from VM Standard_E32bs_v5 to VM Standard_E32bds_v5, to review it carefully and check if it work well, and make sure the migration work well and the migrated SQLServer DB work well.
+
+Copilot: Read skill `discover-azure-skills`
+Completed with input: {"skill":"discover-azure-skills"}
+
+Find files matching `migrate\**\*`
+
+Fetched [https://api.github.com/repos/microsoft/azure-skills/contents/.github/plugins?...](https://api.github.com/repos/microsoft/azure-skills/contents/.github/plugins?ref=main)
+Completed with input: {
+  "url": "https://api.github.com/repos/microsoft/azure-skills/contents/.github/plugins?ref=main",
+  "max_length": 12000
+}
+
+Read 
+Completed with input: {
+  "path": "C:\\Users\\v-chengzhiz\\.agents\\skills\\discover-azure-skills\\references\\install\\copilot-cli.md"
+}
+
+Search tools
+Completed with input: {
+  "query": "microsoft_docs_search official Microsoft Learn docs Azure Windows VM resize local temporary disk no local temporary disk Ebsv5 Ebdsv5 SQL Server backup restore Azure VM"
+}
+
+Ask User
+Completed with input: {
+  "message": "The Microsoft CFTL’s approaches weren’t included in the message. Please paste them or point me to the attachment or workspace file so I can review the actual recommendations. I also need to distinguish reviewing the plan from running a migration.",
+  "requestedSchema": {
+    "properties": {
+      "approaches": {
+        "type": "string",
+        "title": "CFTL recommendations",
+        "description": "Paste the approaches or provide the attachment name or workspace path. Please omit credentials and other secrets."
+      },
+      "scope": {
+        "type": "string",
+        "title": "Validation scope",
+        "enum": [
+          "Review only",
+          "Review and plan an isolated lab rehearsal",
+          "Review and run an isolated lab rehearsal"
+        ],
+        "default": "Review only"
+      },
+      "objectives": {
+        "type": "string",
+        "title": "Migration constraints (optional)",
+        "description": "If known, include acceptable downtime and data loss (RTO/RPO), production SQL Server version/edition, and whether the target local disk is intended for tempdb."
+      }
+    }
+  }
+}
+
+Read skill `azure-upgrade`
+Completed with input: {"skill":"azure-upgrade"}
+
+Search tools
+Completed with input: {
+  "query": "Azure-MCP-get_azure_bestpractices Azure-MCP-documentation microsoft_docs_fetch fetch Learn by URL"
+}
+
+Microsoft Docs Search
+Completed with input: {
+  "query": "Azure Windows VM resize cannot resize VM size no local temporary disk to one with local temporary disk snapshot OS disk E32bs_v5 E32bds_v5 1200 GiB"
+}
+
+Microsoft Docs Search
+Completed with input: {
+  "query": "SQL Server on Azure VMs tempdb local SSD persistent recreate folder SQL IaaS Agent extension standalone restart deallocate storage performance Windows"
+}
+
+Microsoft Documentation Search
+Completed with input: {
+  "learn": true,
+  "intent": "Find the official documentation search command for Azure VM sizing, OS disk copy, and SQL tempdb on local SSD."
+}
+
+Fetched [https://api.github.com/repos/microsoft/azure-skills/git/trees/main?recursive=1](https://api.github.com/repos/microsoft/azure-skills/git/trees/main?recursive=1)
+Completed with input: {
+  "url": "https://api.github.com/repos/microsoft/azure-skills/git/trees/main?recursive=1",
+  "max_length": 1000
+}
+
+Search tools
+Completed with input: {
+  "query": "get_azure_bestpractices exact tool Azure MCP general Azure best practices get_azure_bestpractices"
+}
+
+Microsoft Documentation Search
+Completed with input: {
+  "command": "microsoft_docs_fetch",
+  "intent": "Verify the documented no-local-disk to local-disk Windows VM transition.",
+  "parameters": {
+    "url": "https://learn.microsoft.com/en-us/azure/virtual-machines/azure-vms-no-temp-disk"
+  }
+}
+
+Search for `deallocat|restart|Startup|tempdb`
+
+Fetching [https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/memory-optimiz...](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/memory-optimized/ebdsv5-series)
+Completed with input: {
+  "url": "https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/memory-optimized/ebdsv5-series",
+  "max_length": 11000
+}
+Tool execution failed: Error: Failed to fetch https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/memory-optimized/ebdsv5-series - status code 404
+
+Fetched [https://learn.microsoft.com/en-us/azure/azure-sql/virtual-machines/windows/pe...](https://learn.microsoft.com/en-us/azure/azure-sql/virtual-machines/windows/performance-guidelines-best-practices-storage?view=azuresql)
+Completed with input: {
+  "url": "https://learn.microsoft.com/en-us/azure/azure-sql/virtual-machines/windows/performance-guidelines-best-practices-storage?view=azuresql",
+  "max_length": 14000
+}
+
+Azure Best Practices
+Completed with input: {
+  "learn": true,
+  "intent": "Discover general best practices command for review of Azure VM SQL Server migration."
+}
+
+Ran terminal command: $base='https://api.github.com/repos/microsoft/azure-skills/contents/.github/plugins'; $h=@{'User-Agent'='Copilot'}; $dirs=Invoke-RestMethod -Uri "${base}?ref=main" -Headers $h; foreach($p in $dirs){ try { $s=Invoke-RestMethod -Uri "$base/$($p.name)/skills?ref=main" -Headers $h; "$($p.name): $((($s | Where-Object type -eq 'dir').name) -join ', ')" } catch { "$($p.name): $($_.Exception.Message)" } }
+
+Azure Best Practices
+Completed with input: {
+  "command": "get_azure_bestpractices_get",
+  "parameters": {
+    "resource": "general",
+    "action": "all"
+  },
+  "intent": "Ground a review-only Azure VM SKU migration for SQL Server; no resource changes."
+}
+
+Fetched [https://learn.microsoft.com/en-us/azure/azure-sql/virtual-machines/windows/te...](https://learn.microsoft.com/en-us/azure/azure-sql/virtual-machines/windows/tempdb-ephemeral-storage?view=azuresql)
+Completed with input: {
+  "url": "https://learn.microsoft.com/en-us/azure/azure-sql/virtual-machines/windows/tempdb-ephemeral-storage?view=azuresql",
+  "max_length": 12500
+}
+
+Fetched [https://learn.microsoft.com/en-us/azure/virtual-machines/windows/create-vm-sp...](https://learn.microsoft.com/en-us/azure/virtual-machines/windows/create-vm-specialized)
+Completed with input: {
+  "url": "https://learn.microsoft.com/en-us/azure/virtual-machines/windows/create-vm-specialized",
+  "max_length": 9000
+}
+
+Fetched [https://learn.microsoft.com/en-us/azure/virtual-machines/ebdsv5-ebsv5-series](https://learn.microsoft.com/en-us/azure/virtual-machines/ebdsv5-ebsv5-series)
+Completed with input: {
+  "url": "https://learn.microsoft.com/en-us/azure/virtual-machines/ebdsv5-ebsv5-series",
+  "max_length": 12000
+}
+
+Ran terminal command: $base='https://raw.githubusercontent.com/microsoft/azure-skills/main/.github/plugins/azure-skills'; foreach($n in 'azure-upgrade','azure-compute','azure-storage','azure-validate','azure-quotas','azure-cloud-migrate'){ "${n}:"; $r=Invoke-RestMethod "$base/skills/$n/SKILL.md"; ($r -split "`n" | Select-Object -First 4) }; (Invoke-RestMethod "$base/.plugin/plugin.json").name
+
+Search for `"(Scenario|Status|Passed|VmSize)"|E8ds`
+
+Microsoft Documentation Search
+Completed with input: {
+  "command": "microsoft_docs_search",
+  "intent": "Verify snapshot disk restore readiness and Trusted Launch VM clone constraints.",
+  "parameters": {
+    "query": "Azure managed disk snapshot Premium SSD v2 Ultra disk background copy completionPercent create disk Trusted Launch snapshot create VM specialized OS security type SQL IaaS Agent extension register new VM"
+  }
+}
+
+**The CFTL’s plan is viable for a planned-outage migration of a standalone SQL Server 2019 VM. I recommend Option 2: snapshot the OS disk and all required SQL disks, then create the target from copies.** This leaves the original VM and its disks intact for rollback before the target accepts production writes. I would approve an isolated rehearsal of this plan, **not production cutover yet**. This was a review only; I did not change Azure resources or verify the production databases.
+
+Microsoft’s [VM size specifications](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/memory-optimized/ebdsv5-ebsv5-series) confirm that `Standard_E32bs_v5` has no local temporary disk, while `Standard_E32bds_v5` has a **1,200 GiB local SSD**. Both have 32 vCPUs and 256 GiB RAM. Azure [does not support direct Windows VM resize](https://learn.microsoft.com/en-us/azure/virtual-machines/azure-vms-no-temp-disk) between sizes with and without a local temporary disk, so creating a replacement VM is the right approach.
+
+## Review of the proposed steps
+
+| Step | Recommendation |
+|---|---|
+| **Prepare and back up** | Take native SQL backups to independent storage and **prove they restore**. Record SQL edition, build, instance name, service accounts, startup parameters, and the paths of all user and system database files. Map Azure disk IDs and LUNs to Windows volumes, drive letters or mount points, and record disk type, caching and performance settings. Confirm target quota and capacity in the intended region and zone, plus compatibility with the source VM’s generation, security profile, and disk encryption. If the instance uses an availability group, failover cluster, or replication, review that topology separately before using this runbook. |
+| **Stop and capture a consistent disk set** | Drain application writers, integrations, and scheduled jobs. If using `FULL` recovery, coordinate the final log backup with the existing backup chain. Stop SQL Server Agent and the Database Engine cleanly, then shut down and deallocate Windows. Take the OS and all required SQL disk snapshots **from that same stopped state**. Don’t combine a data disk from one capture with a log or system database disk from another. |
+| **Create the replacement VM** | Boot the copied OS as a **specialized disk**. It retains the original Windows computer name and other guest identity, so use an isolated network for rehearsal and never run both copies on the production network with the same identity. A copied OS disk is not a copy of the Azure VM resource: verify or recreate the NIC settings, Azure managed identity and permissions, SQL IaaS Agent registration and license configuration, backup protection, and monitoring. See Microsoft’s [specialized OS disk guidance](https://learn.microsoft.com/en-us/azure/virtual-machines/attach-os-disk). |
+| **Attach and validate disks** | Reproduce the original LUNs and verify actual Windows paths **before allowing SQL Server to start**. Matching LUNs alone does not guarantee matching drive letters. In particular, check whether the new temporary volume takes a letter used by an existing managed disk. Never initialize or format a copied SQL disk. If the target disks are still [being hydrated from snapshots](https://learn.microsoft.com/en-us/azure/virtual-machines/disks-instant-access-snapshots), don’t use that period to judge steady-state performance. |
+| **Move `tempdb`** | First prove SQL starts on the target with the existing persistent `tempdb` path. Then move **every `tempdb` data file and its log** to a verified local SSD folder. Keep user databases, their logs, backups, and other system databases on managed disks. Verify that SQL IaaS Agent or a startup task recreates the folder and service-account permissions **before SQL starts** after local disk loss. Test both a normal reboot and a deallocate/start or deliberate folder-loss test in the isolated rehearsal. Retain the persistent path as a tested fallback. See Microsoft’s [ephemeral `tempdb` guidance](https://learn.microsoft.com/en-us/azure/azure-sql/virtual-machines/windows/tempdb-ephemeral-storage). |
+
+**Option 1—detach and attach the original SQL disks—can work**, but it makes rollback slower and more dependent on manual steps. The old VM cannot serve SQL until the disks are moved back, and the target may already have modified them. If you choose it for a specific downtime constraint, take independent snapshots first and rehearse the detach, reattach, and restart sequence in both directions. Since you indicated that a planned outage is acceptable, I would favor Option 2 and measure its actual elapsed time in rehearsal.
+
+## Production go/no-go checks
+
+Before switching the application endpoint, require evidence for these checks:
+
+1. **Database health and parity:** Every expected database is `ONLINE`; `DBCC CHECKDB` passes; error logs show no startup, recovery, or storage errors. Compare critical business totals and recent committed transactions against the source at the write freeze—not just row counts.
+2. **Real application connectivity:** From the actual application subnet, connect through the intended hostname and port using the application’s credentials and normal TLS settings. Verify DNS, certificate hostname, and Kerberos/SPNs if used. Run critical application workflows, including a controlled write in rehearsal.
+3. **SQL operations and recoverability:** Verify Agent jobs, proxies, service accounts, linked servers, and encryption keys or certificates where applicable. Keep side-effecting jobs disabled until their cutover step. Take a new target backup and prove it restores independently.
+4. **`tempdb` recovery and performance:** Confirm all `tempdb` files are on the local SSD and are recreated without manual intervention after local storage loss. Run a representative workload and compare application latency, SQL waits, and data/log/`tempdb` I/O against the source baseline.
+5. **Cutover and rollback:** Record the outage budget in minutes and the acceptable data-loss limit before approval. Keep the source deallocated and intact. **Before production writes reach the target**, you can isolate it and switch back to the original VM. **After the first production write**—including a write from an Agent job—the original is stale. Switching DNS back alone is not rollback; you need an agreed way to reconcile or migrate those writes back.
+
+## What the repository already proves
+
+The `migration lab` uses **native backup and restore**, not OS or data-disk cloning. Its two saved runs failed during source initialization, so they do not prove either an end-to-end migration or this snapshot plan. The separate `tempdb recovery results` are useful evidence for testing startup after ephemeral storage loss, but they were collected on `Standard_E8ds_v5`, not the proposed target.
+
+**Recommended next step:** rehearse Option 2 with a representative isolated copy. Capture elapsed time from write freeze to application readiness, and require both a successful cold start with local `tempdb` and a demonstrated rollback before approving production.
+
+For a later preflight, the matching Copilot CLI skills are `azure-upgrade` and `azure-compute`. If needed, add them via `/plugin marketplace add microsoft/azure-skills` and `/plugin install azure@azure-skills`.
+
+User: According to the above recommended option2, have already migrated the SQLServer VM E32bs_v5 to VM E32bds_v5, how to config the SQL Server and other configurations to make sure the SQLServer's tempdb use the VM E32bds_v5's Temporary Storage(D:) step by step in detail, and make sure it work very well.
+
+Copilot: Search tools
+Completed with input: {
+  "query": "microsoft_docs_search SQL Server Azure VM tempdb ephemeral D startup storage configuration SQL IaaS extension move system databases tempdb master only trace 3608"
+}
+
+Read skill `azure-compute`
+Completed with input: {"skill":"azure-compute"}
+
+Read 
+Completed with input: {
+  "path": "C:\\Users\\v-chengzhiz\\OneDrive - Microsoft\\Documents\\sqlpertest\\scripts\\vm\\Install-TempdbStartupTask.ps1"
+}
+
+Read 
+Completed with input: {
+  "path": "C:\\Users\\v-chengzhiz\\OneDrive - Microsoft\\Documents\\sqlpertest\\scripts\\vm\\Initialize-LocalTempdb.ps1"
+}
+
+Fetched [https://learn.microsoft.com/en-us/sql/relational-databases/databases/move-sys...](https://learn.microsoft.com/en-us/sql/relational-databases/databases/move-system-databases?view=sql-server-ver16)
+Completed with input: {
+  "url": "https://learn.microsoft.com/en-us/sql/relational-databases/databases/move-system-databases?view=sql-server-ver16",
+  "max_length": 16500
+}
+
+Fetched [https://learn.microsoft.com/en-us/azure/azure-sql/virtual-machines/windows/st...](https://learn.microsoft.com/en-us/azure/azure-sql/virtual-machines/windows/storage-configuration?view=azuresql)
+Completed with input: {
+  "url": "https://learn.microsoft.com/en-us/azure/azure-sql/virtual-machines/windows/storage-configuration?view=azuresql",
+  "max_length": 16500
+}
+
+Fetched [https://learn.microsoft.com/en-us/azure/virtual-machines/windows/azure-to-gue...](https://learn.microsoft.com/en-us/azure/virtual-machines/windows/azure-to-guest-disk-mapping)
+Completed with input: {
+  "url": "https://learn.microsoft.com/en-us/azure/virtual-machines/windows/azure-to-guest-disk-mapping",
+  "max_length": 8500
+}
+
+Fetched [https://learn.microsoft.com/en-us/sql/relational-databases/databases/tempdb-d...](https://learn.microsoft.com/en-us/sql/relational-databases/databases/tempdb-database?view=sql-server-ver16)
+Completed with input: {
+  "url": "https://learn.microsoft.com/en-us/sql/relational-databases/databases/tempdb-database?view=sql-server-ver16",
+  "max_length": 13000
+}
+
+Fetched [https://learn.microsoft.com/en-us/azure/azure-sql/virtual-machines/windows/sq...](https://learn.microsoft.com/en-us/azure/azure-sql/virtual-machines/windows/sql-agent-extension-manually-register-single-vm?view=azuresql)
+Completed with input: {
+  "url": "https://learn.microsoft.com/en-us/azure/azure-sql/virtual-machines/windows/sql-agent-extension-manually-register-single-vm?view=azuresql",
+  "max_length": 7400
+}
+
+Move **only `tempdb`** to `D:\SQLTempDB` on the new `Standard_E32bds_v5`. The move is complete only when SQL Server starts and recreates every `tempdb` file **without anyone signing in**, even after Azure replaces the temporary disk. A successful SQL service restart alone does not prove that.
+
+Your screenshots show the target VM is `Standard_E32bds_v5` with a SCSI disk controller, and the Database Engine is the default instance, `MSSQLSERVER`. They also show SQL Server Agent running with a **Manual** start mode. The screenshots do **not** show which Windows volume is `D:` or where SQL currently stores `tempdb`. The Azure **VM → Disks** page shows managed disks, not the local temporary SSD. I haven’t accessed or changed the VM.
+
+## 1. Confirm `D:` is the temporary SSD and record the current SQL configuration
+
+On the target VM, open **Windows PowerShell as Administrator**. These commands are read-only:
+
+```powershell
+Get-Disk |
+    Select-Object Number, FriendlyName, BusType, Location, IsBoot, IsSystem,
+        @{Name='SizeGiB'; Expression={[math]::Round($_.Size / 1GB, 1)}} |
+    Format-Table -AutoSize
+
+Get-Partition |
+    Select-Object DiskNumber, PartitionNumber, DriveLetter, AccessPaths |
+    Format-Table -AutoSize
+
+Get-Volume -DriveLetter D |
+    Select-Object DriveLetter, FileSystemLabel, FileSystem, HealthStatus,
+        @{Name='SizeGiB'; Expression={[math]::Round($_.Size / 1GB, 1)}},
+        @{Name='FreeGiB'; Expression={[math]::Round($_.SizeRemaining / 1GB, 1)}}
+
+Get-CimInstance Win32_Service -Filter "Name='MSSQLSERVER' OR Name='SQLSERVERAGENT'" |
+    Select-Object Name, StartName, StartMode, State
+```
+
+Open **Disk Management** (`diskmgmt.msc`) and correlate the managed disks with Azure LUNs **0, 1, and 2**. The target SKU has a [1,200 GiB local SSD](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/memory-optimized/ebdsv5-ebsv5-series), distinct from the three 1,024 GiB managed disks shown in your screenshots. Confirm that `D:` belongs to the local SSD and is an online, writable NTFS volume. **Do not rely on the drive letter or label alone.** If `D:` is missing or belongs to a managed disk, stop here; don’t format or re-letter any migrated disk. Use Microsoft’s [Azure-to-Windows disk mapping guide](https://learn.microsoft.com/en-us/azure/virtual-machines/windows/azure-to-guest-disk-mapping) to resolve it.
+
+In **SSMS**, connect to the target as a SQL administrator and run:
+
+```sql
+SELECT
+    SERVERPROPERTY('MachineName') AS WindowsComputerName,
+    SERVERPROPERTY('InstanceName') AS InstanceName,
+    SERVERPROPERTY('ProductVersion') AS ProductVersion,
+    SERVERPROPERTY('Edition') AS Edition,
+    SERVERPROPERTY('IsClustered') AS IsClustered;
+
+SELECT DB_NAME(database_id) AS DatabaseName,
+       file_id, type_desc, name AS LogicalName, physical_name
+FROM sys.master_files
+ORDER BY database_id, file_id;
+
+USE tempdb;
+GO
+SELECT file_id, type_desc, name AS LogicalName, physical_name AS ActivePath,
+       size / 128.0 AS CurrentSizeMB, growth, is_percent_growth, max_size
+FROM sys.database_files
+ORDER BY file_id;
+GO
+```
+
+- Confirm that you’re on the **target VM**. A VM created from a specialized OS disk can retain the source Windows computer name. A `NULL` instance name means the default instance. The **Integration Services 16.0** entry in the screenshot does not establish the Database Engine version; `ProductVersion` does (`15.x` is SQL Server 2019, `16.x` is SQL Server 2022).
+- This runbook assumes `IsClustered = 0`. If it is `1`, use an FCI-specific plan instead.
+- Save the original `tempdb` file paths, sizes, growth settings, and service startup modes somewhere persistent. Verify that no other database files, backup jobs, or SQL default data/log/backup paths use `D:`. If Windows uses `D:` for a page file, account for that space; don’t change page-file settings as part of this move.
+- The portal screenshot shows **Health state: Unhealthy**. Check **Resource Health** and the configured application-health probe, if any, before scheduling the restart. Confirm SQL and the application work now so you have a baseline.
+
+## 2. Choose one way to recreate the folder and permissions
+
+**Preferred: use the SQL IaaS Agent extension if the feature is available on the replacement VM.**
+
+1. In Azure Portal, open **SQL virtual machines** and select the resource linked to the **new** VM. This is separate from **Virtual machines → Disks**. If the replacement is not registered, follow the [SQL IaaS Agent registration guide](https://learn.microsoft.com/en-us/azure/azure-sql/virtual-machines/windows/sql-agent-extension-manually-register-single-vm) and verify the SQL license type before registering.
+2. Open **Storage configuration → Configure** next to **tempdb**. If the feature is available, set **Configure tempdb data files** and **Manage tempdb database folders on restart** to **Yes**, and select `D:\SQLTempDB`. Review the proposed file count, size, and growth before saving. For the first change, keep the current layout where the UI permits it.
+3. Use this as the configuration route, then restart and verify in step 4. **Do not assume the portal moved the log**: verify `.ldf` as well as `.mdf` and `.ndf`. If the UI cannot configure the full layout, use the manual route instead. A snapshot-built VM with mixed managed disk types may not expose all portal storage controls. Don’t use **Extend Data drive** to work around that.
+
+**Fallback: use a Windows startup task and configure the file paths in SSMS.**
+
+1. Create `D:\SQLTempDB` and grant the **verified Database Engine service identity** Full Control on **that folder only**. For the default instance, the per-service SID is normally `NT SERVICE\MSSQLSERVER`. Confirm the identity and permissions on your VM; if in doubt, check the `Log On As` value from step 1. For example, after verifying the service SID:
+
+   ```powershell
+   New-Item -ItemType Directory -Path 'D:\SQLTempDB' -Force -ErrorAction Stop | Out-Null
+   icacls.exe 'D:\SQLTempDB' /grant 'NT SERVICE\MSSQLSERVER:(OI)(CI)F'
+   if ($LASTEXITCODE -ne 0) { throw 'Failed to set the SQL Server folder ACL.' }
+   ```
+
+2. Store the startup script on a **persistent volume** in an administrator-controlled directory. In **Task Scheduler**, create an **At startup** task that runs as `SYSTEM`, with highest privileges, whether or not a user is logged on. The script must wait for the **verified local volume**, check free space, recreate the folder and ACL, start `MSSQLSERVER`, and verify that SQL accepts connections before starting Agent **if Agent is expected to start automatically**. If `D:` is missing, is the wrong disk, or has insufficient space, the task should fail visibly and log to Windows Event Log or a persistent file—not format a disk or start SQL anyway.
+3. Test the task on demand before relying on it. In **SQL Server Configuration Manager → SQL Server Services**, set the Database Engine to **Manual** when the task is ready to own startup, so the engine doesn’t race the folder setup. Preserve the intended Agent behavior; your screenshot shows Agent is already Manual. Document that service-only starts after maintenance must also use the task or perform the same folder and ACL checks. Don’t leave two startup mechanisms managing the same folder.
+
+Microsoft’s [ephemeral `tempdb` guide](https://learn.microsoft.com/en-us/azure/azure-sql/virtual-machines/windows/tempdb-ephemeral-storage) covers the Task Scheduler approach. The repository’s `Initialize-LocalTempdb.ps1` is a useful reference for boot ordering and alerts, but it expects the benchmark’s own configuration. Don’t run it unchanged on this VM.
+
+## 3. For the manual route, relocate every `tempdb` file
+
+In SSMS, run this **read-only** query to generate both the move statements and the undo statements using the actual logical names. Save both sets on persistent storage. The new filenames include the file ID so each destination is unique.
+
+```sql
+USE master;
+GO
+SELECT file_id, type_desc, name, physical_name,
+       N'ALTER DATABASE tempdb MODIFY FILE (NAME = '
+       + QUOTENAME(name, N'''')
+       + N', FILENAME = N''D:\SQLTempDB\tempdb_'
+       + CONVERT(nvarchar(10), file_id)
+       + CASE WHEN type = 1 THEN N'.ldf'
+              WHEN file_id = 1 THEN N'.mdf'
+              ELSE N'.ndf' END
+       + N''');' AS MoveCommand,
+       N'ALTER DATABASE tempdb MODIFY FILE (NAME = '
+       + QUOTENAME(name, N'''')
+       + N', FILENAME = N''' + REPLACE(physical_name, N'''', N'''''')
+       + N''');' AS RollbackCommand
+FROM sys.master_files
+WHERE database_id = DB_ID(N'tempdb')
+ORDER BY file_id;
+GO
+```
+
+Review the output: there must be **one command per existing data file and one for the log**, all aimed at `D:\SQLTempDB`. Check that the destination does not contain files from another instance. During the maintenance window, drain application traffic, pause relevant jobs, and run only the reviewed `MoveCommand` statements. If any statement fails, resolve it or undo the changes before restarting.
+
+**Do not copy the existing `tempdb` files.** SQL Server creates new files at startup. For this first move, change the paths only; don’t also change the file count, size, MAXDOP, or managed-disk settings. That way, if startup or workload performance changes, you know what changed.
+
+## 4. Restart and prove it works
+
+In the approved maintenance window, stop Agent if running, then stop the Database Engine. For the **manual route**, start the instance through your tested startup task. For the **extension route**, start SQL Server normally. Restore Agent to the intended running state and only resume its jobs after validation.
+
+After SQL is ready, run:
+
+```sql
+USE tempdb;
+GO
+SELECT file_id, type_desc, name, physical_name,
+       size / 128.0 AS SizeMB, state_desc
+FROM sys.database_files
+ORDER BY file_id;
+
+CREATE TABLE #TempdbProbe (id int NOT NULL PRIMARY KEY);
+INSERT INTO #TempdbProbe VALUES (1), (2), (3);
+SELECT COUNT(*) AS ExpectedThreeRows FROM #TempdbProbe;
+DROP TABLE #TempdbProbe;
+GO
+
+SELECT name, state_desc
+FROM sys.databases
+ORDER BY database_id;
+```
+
+Use **`tempdb.sys.database_files` to verify the active paths**, not just the configured paths in `sys.master_files`. Pass only if:
+
+| Test | Pass condition |
+|---|---|
+| SQL service restart | Every active `tempdb` file, including the log, is under `D:\SQLTempDB`; expected file count is unchanged; the probe returns `3`. |
+| SQL and application health | Expected user databases are in their intended states; SQL error log has no file-access, space, or I/O errors; the application connects through its normal endpoint and passes its smoke test. |
+| Windows reboot | SQL starts and is usable without anyone logging in; Agent and the expected jobs resume as intended. |
+| Temporary disk loss | In an isolated test or approved outage, deallocate and start the VM. Verify that `D:` is still the local SSD and the folder and ACLs are recreated automatically. If that cycle didn’t demonstrate that the folder was lost, test the missing-folder case separately on an isolated copy with SQL stopped. Measure time until the application can connect. |
+
+Keep the original `tempdb` directory and the rollback commands until all of these pass. If SQL fails to start, check the SQL error log and Windows Application log first for **missing path, access denied, or insufficient space**. If you can correct the folder or ACL safely, retry. If `D:` is unavailable and normal SQL startup is blocked, use Microsoft’s [system database failure-recovery procedure](https://learn.microsoft.com/en-us/sql/relational-databases/databases/move-system-databases#failure-recovery-procedure) to start in `master`-only recovery mode, apply the saved rollback commands, and restart normally. Keep Agent stopped during recovery, and revert the extension or task configuration so it does not reapply the failed path.
+
+## 5. Tune after the move is stable
+
+- **File count:** If you already have eight suitably sized data files, keep them. Eight is Microsoft’s general starting point for more than eight logical processors. Don’t configure 32 files simply because the VM has 32 vCPUs. Add files in groups of four only if measurements show `tempdb` allocation contention.
+- **Size and growth:** Keep data files equally sized with equal, fixed-MB growth increments. Pre-size them from observed peak usage, including reporting, index maintenance, and the version store. Size the log separately. Leave enough free space for growth and anything Windows legitimately uses on the volume; don’t preallocate the full 1,200 GiB.
+- **Measure a representative workload:** Compare application duration and p95 latency, `tempdb` read/write latency, `D:` free space, and autogrowth before and after the move. Use interval deltas from `sys.dm_io_virtual_file_stats(2, NULL)`, not raw cumulative values across a restart. `PAGELATCH_*` allocation contention and `PAGEIOLATCH_*` I/O waits are different problems; faster storage won’t necessarily resolve the former.
+- **Leave managed disks unchanged for this test.** Your screenshots show two Standard HDD data disks and one Premium SSD v2 disk. If the workload is still slow, first map the user database and log paths to those disks and check their latency and limits separately. Moving `tempdb` won’t fix a bottleneck on a user-data or transaction-log volume.
+
+**Acceptance criterion:** all active `tempdb` files are on the verified local SSD, SQL and the application recover unattended after temporary storage loss, and a representative workload meets your latency and free-space targets.
+
+User: PS C:\Users\azureuser> Get-Disk |
+    Select-Object Number, FriendlyName, BusType, Location, IsBoot, IsSystem,
+        @{Name='SizeGiB'; Expression={[math]::Round($_.Size / 1GB, 1)}} |
+    Format-Table -AutoSize
+
+Get-Partition |
+    Select-Object DiskNumber, PartitionNumber, DriveLetter, AccessPaths |
+    Format-Table -AutoSize
+
+Get-Volume -DriveLetter D |
+    Select-Object DriveLetter, FileSystemLabel, FileSystem, HealthStatus,
+        @{Name='SizeGiB'; Expression={[math]::Round($_.Size / 1GB, 1)}},
+        @{Name='FreeGiB'; Expression={[math]::Round($_.SizeRemaining / 1GB, 1)}}
+
+Get-CimInstance Win32_Service -Filter "Name='MSSQLSERVER' OR Name='SQLSERVERAGENT'" |
+    Select-Object Name, StartName, StartMode, State
+
+Number FriendlyName      BusType Location                                                                                   IsBoot IsSystem SizeGiB
+------ ------------      ------- --------                                                                                   ------ -------- -------
+     0 Msft Virtual Disk SAS     Integrated : Bus 0 : Device 63667 : Function 30746 : Adapter 0 : Port 0 : Target 0 : LUN 0   True     True     128
+     1 Msft Virtual Disk SAS     Integrated : Bus 0 : Device 63667 : Function 30746 : Adapter 0 : Port 0 : Target 0 : LUN 1  False    False    1200
+     5 SQLVMVirtualDisk1 Spaces                                                                                              False    False    1023
+     6 SQLVMVirtualDisk2 Spaces                                                                                              False    False    1023
+     7 SQLVMVirtualDisk3 Spaces                                                                                              False    False    1023
+
+
+
+DiskNumber PartitionNumber DriveLetter AccessPaths                                             
+---------- --------------- ----------- -----------                                             
+         0               1                                                                     
+         0               2             {\\?\Volume{13c8ac7a-9f4d-445e-933f-bf6d390fea1a}\}     
+         0               3             {\\?\Volume{8e556f09-f764-4614-97fd-9bcd94da7142}\}     
+         0               4           C {C:\, \\?\Volume{72885458-54ee-4f31-b414-887818bb425a}\}
+         1               1           D {D:\, \\?\Volume{7d0e3f32-0000-0000-0000-100000000000}\}
+         5               1                                                                     
+         5               2           F {F:\, \\?\Volume{debb40f6-90bf-4bee-a7cc-d2b9bff0b8b5}\}
+         6               1                                                                     
+         6               2           G {G:\, \\?\Volume{a236442d-2e52-41df-bfdf-6b5a14f8ca72}\}
+         7               1                                                                     
+         7               2           H {H:\, \\?\Volume{9c27714a-91b5-4b28-ab76-88d9b63360a3}\}
+
+
+
+
+DriveLetter     : D
+FileSystemLabel : Temporary Storage
+FileSystem      : NTFS
+HealthStatus    : Healthy
+SizeGiB         : 1200
+FreeGiB         : 1161.9
+
+Name      : MSSQLSERVER
+StartName : NT Service\MSSQLSERVER
+StartMode : Auto
+State     : Running
+
+Name      : SQLSERVERAGENT
+StartName : NT Service\SQLSERVERAGENT
+StartMode : Manual
+State     : Running
+
+
+
+
+PS C:\Users\azureuser> 
+
+To analysis the above result of execution.
+
+Copilot: **The Windows storage check passes: `D:` is the correct local temporary SSD for `tempdb`.** It’s the 1,200 GiB NTFS volume labeled `Temporary Storage`, Windows reports it as healthy, and it has **1,161.9 GiB free**. This confirms the destination is ready to evaluate, but it does **not** show whether SQL Server is already using it.
+
+| Observation | What it means |
+|---|---|
+| `C:` is on Disk 0, the 128 GiB boot/system disk. | The Windows OS disk is separate from the temporary SSD. |
+| `D:` is on Disk 1, the 1,200 GiB non-boot disk. | Its size, label, and partition mapping match the target VM’s local temporary SSD. The `LUN 1` in its **Windows** location should not be confused with the **Azure managed data disk** at LUN 1. |
+| `F:`, `G:`, and `H:` are on Storage Spaces virtual disks. | They are separate from `D:`. This output does not establish which hosts SQL data, logs, or backups; check the SQL file paths rather than inferring the roles from the letters. |
+| `MSSQLSERVER` is **Running / Automatic** as `NT SERVICE\MSSQLSERVER`. | This is the default SQL instance and the identity that needs access to `D:\SQLTempDB`. If you use a custom startup task, make sure it prepares the folder and permissions **before** the engine starts automatically. |
+| `SQLSERVERAGENT` is **Running / Manual**. | Agent is running now, but this does not prove it will start after a VM reboot. Verify its intended behavior separately. |
+
+About **38.1 GiB** is already in use on `D:`. That is not necessarily a problem, but this output doesn’t say what is using it. To see whether Windows has a page file there, run this read-only check:
+
+```powershell
+Get-CimInstance Win32_PageFileUsage |
+    Select-Object Name, AllocatedBaseSize, CurrentUsage, PeakUsage
+```
+
+### Next check: verify what SQL Server is actually using
+
+Run this **read-only** query in SSMS on the target. It shows the active file paths alongside the paths configured for startup:
+
+```sql
+SELECT
+    f.file_id,
+    f.type_desc,
+    f.name AS LogicalName,
+    f.physical_name AS ActivePath,
+    m.physical_name AS ConfiguredPath,
+    f.size / 128.0 AS CurrentSizeMB
+FROM tempdb.sys.database_files AS f
+JOIN sys.master_files AS m
+    ON m.database_id = DB_ID(N'tempdb')
+   AND m.file_id = f.file_id
+ORDER BY f.file_id;
+```
+
+- **Every `ActivePath`, including the `LOG` row, is under `D:\SQLTempDB\`:** the move is active. The remaining check is unattended startup after local disk loss, in an approved window or on an isolated copy.
+- **Every `ConfiguredPath` points to `D:`, but some `ActivePath` values still point elsewhere:** the path change is likely pending a SQL Server restart. Verify folder recreation and permissions before restarting.
+- **Any `ConfiguredPath` still points elsewhere:** the move is not fully configured. Review all file rows before changing paths or restarting.
+
+**No disk formatting, drive-letter changes, or managed-disk changes are indicated by this output.** The next step is the SQL query, not a restart.
+
+User: To analysis the result in the attached screen snapshot.
+
+Copilot: **`tempdb` is still on `H:`. `D:` is the correct temporary SSD, but the move has not been configured.** The SSMS screenshot shows that `ActivePath` and `ConfiguredPath` both point to `H:` for all nine files. Restarting SQL Server now would leave `tempdb` on `H:`.
+
+| Screenshot finding | What it means |
+|---|---|
+| **8 data files** under `H:\tempDb\DATA\` and **1 log file** under `H:\tempDb\LOG\` | All nine files need to be moved. Keep the existing eight data files for the first move so you can test the storage change on its own. |
+| Each file is currently **8 MB** | That’s **64 MB of data files plus an 8 MB log** at the time of the query. This snapshot doesn’t show peak demand or autogrowth frequency. Measure those under a representative workload before resizing. |
+| The connected engine reports **`16.0.4255.1`** | This instance is **SQL Server 2022**, not SQL Server 2019. Use SQL Server 2022 as the baseline for this VM. |
+| `D:\pagefile.sys` has **38,912 MB allocated**, with current and peak usage both reported as **0 MB** | The page file reserves **38 GiB**, accounting for almost all of the **38.1 GiB** previously reported as used on `D:`. Zero usage in this reading is not a reason to remove it. Leave it unchanged for the move and allow for it when sizing `tempdb`. |
+
+**Next step:** Configure the SQL IaaS Agent extension—or a tested startup task—to recreate `D:\SQLTempDB` and its permissions before SQL starts. Save the original `H:` paths for rollback, then configure the new path for **all eight data files and the log**. The secondary files have custom logical names, so use the names returned by SSMS rather than assuming they’re named `temp3` through `temp8`.
+
+After the planned SQL restart, rerun the same query. **All nine `ActivePath` and `ConfiguredPath` values should point to `D:\SQLTempDB\`.** Then, in an approved window or on an isolated copy, verify that SQL starts unattended after temporary storage is recreated. That second test is what proves the configuration will survive local disk loss.
+
+User: How to do the below steps in detail?
+Next step: Configure the SQL IaaS Agent extension—or a tested startup task—to recreate D:\SQLTempDB and its permissions before SQL starts. Save the original H: paths for rollback, then configure the new path for all eight data files and the log. The secondary files have custom logical names, so use the names returned by SSMS rather than assuming they’re named temp3 through temp8.
+
+After the planned SQL restart, rerun the same query. All nine ActivePath and ConfiguredPath values should point to D:\SQLTempDB\. Then, in an approved window or on an isolated copy, verify that SQL starts unattended after temporary storage is recreated. That second test is what proves the configuration will survive local disk loss.
+
+Copilot: Fetched [https://learn.microsoft.com/en-us/azure/azure-sql/virtual-machines/windows/st...](https://learn.microsoft.com/en-us/azure/azure-sql/virtual-machines/windows/storage-configuration?view=azuresql#modify-tempdb)
+Completed with input: {
+  "url": "https://learn.microsoft.com/en-us/azure/azure-sql/virtual-machines/windows/storage-configuration?view=azuresql#modify-tempdb",
+  "start_index": 13900,
+  "max_length": 3700
+}
+
+On your VM, the goal is to move **all eight `tempdb` data files and the one log file** from `H:` to `D:\SQLTempDB`. Leave `D:\pagefile.sys`, the managed disks, and the `tempdb` file sizes unchanged for this first move.
+
+**Use the SQL IaaS Agent extension if the new VM exposes the `tempdb` controls and they can preserve your layout. Otherwise, use the manual route below.** Pick one owner for startup folder recreation; don’t have the extension and a scheduled task manage the same folder. I haven’t run these steps on your VM.
+
+## 1. Save the original paths and generate the move and rollback scripts
+
+On the target VM, connect to the default instance in SSMS as a SQL administrator. Run this **read-only** query while all files still point to `H:`. It generates commands from the real logical names, including the custom names in your screenshot.
+
+```sql
+USE master;
+GO
+
+SELECT
+    file_id,
+    type_desc,
+    name AS LogicalName,
+    physical_name AS OriginalPath,
+    N'ALTER DATABASE tempdb MODIFY FILE (NAME = '
+      + QUOTENAME(name, N'''')
+      + N', FILENAME = N''D:\SQLTempDB\tempdb_'
+      + CONVERT(nvarchar(10), file_id)
+      + CASE WHEN type = 1 THEN N'.ldf'
+             WHEN file_id = 1 THEN N'.mdf'
+             ELSE N'.ndf' END
+      + N''');' AS MoveCommand,
+    N'ALTER DATABASE tempdb MODIFY FILE (NAME = '
+      + QUOTENAME(name, N'''')
+      + N', FILENAME = N'''
+      + REPLACE(physical_name, N'''', N'''''')
+      + N''');' AS RollbackCommand
+FROM sys.master_files
+WHERE database_id = DB_ID(N'tempdb')
+ORDER BY file_id;
+```
+
+You should get **nine rows: eight `ROWS`, one `LOG`**, with all original paths on `H:`. Copy the `MoveCommand` and `RollbackCommand` columns into separate `.sql` files on persistent storage, not `D:`. Keep `H:\tempDb\DATA` and `H:\tempDb\LOG` and their permissions intact. The query only generates statements; it does not execute them.
+
+## 2. Choose how the folder will be recreated at startup
+
+### Route A — SQL IaaS Agent extension
+
+1. In Azure Portal, open **SQL virtual machines** and select the resource linked to the **replacement VM**. Don’t use **Virtual machines → Disks**. If the replacement has no SQL virtual machine resource, check [SQL IaaS Agent registration](https://learn.microsoft.com/en-us/azure/azure-sql/virtual-machines/windows/sql-agent-extension-manually-register-single-vm) and confirm the correct license type before registering.
+2. Open **Storage configuration → Configure** next to **tempdb**. Set **Configure tempdb data files** and **Manage tempdb database folders on restart** to **Yes**, then select `D:\SQLTempDB` in the path controls. Review the proposed layout before saving. See [Microsoft’s portal steps](https://learn.microsoft.com/en-us/azure/azure-sql/virtual-machines/windows/storage-configuration#modify-tempdb).
+3. **If the controls are missing, or you cannot confirm that the change moves the log as well as all eight data files without changing the intended layout, don’t save a partial change.** Use Route B instead.
+4. Save in the maintenance window and allow the Azure operation to finish. Leave `MSSQLSERVER` on **Automatic**. Proceed to step 3 using the normal SQL service start. Don’t also run the generated move script for this route.
+
+### Route B — Windows startup task plus SSMS
+
+This route gives you explicit control over all nine file paths. The task prepares the folder and ACL **before** starting `MSSQLSERVER`. It deliberately leaves SQL Server Agent alone, since your current Agent startup mode is **Manual**.
+
+**A. Save the startup script on the OS disk.** In an administrator-controlled directory such as `C:\SqlAdmin`, save the following as `C:\SqlAdmin\Start-SqlWithLocalTempdb.ps1`. Only trusted administrators and `SYSTEM` should have write access to this directory and script because the task runs as `SYSTEM`. Use your organization’s PowerShell signing and execution policy.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$folder = 'D:\SQLTempDB'
+$log = 'C:\SqlAdmin\TempdbStartup.log'
+$deadline = (Get-Date).AddMinutes(5)
+
+try {
+    do {
+        $partition = Get-Partition -DriveLetter D -ErrorAction SilentlyContinue
+        $volume = Get-Volume -DriveLetter D -ErrorAction SilentlyContinue
+        if ($partition -and $volume) { break }
+        Start-Sleep -Seconds 5
+    } while ((Get-Date) -lt $deadline)
+
+    if (-not $partition -or -not $volume) {
+        throw 'D: did not become available within five minutes.'
+    }
+
+    $disk = Get-Disk -Number $partition.DiskNumber
+    if ($disk.IsBoot -or $disk.IsSystem -or $disk.IsOffline -or
+        $disk.IsReadOnly -or $disk.BusType -ne 'SAS' -or
+        [math]::Abs(($disk.Size / 1GB) - 1200) -gt 1 -or
+        $volume.FileSystemLabel -ne 'Temporary Storage' -or
+        $volume.FileSystem -ne 'NTFS' -or $volume.HealthStatus -ne 'Healthy') {
+        throw 'D: does not match the verified local temporary SSD. SQL was not started by this task.'
+    }
+
+    New-Item -ItemType Directory -Path $folder -Force | Out-Null
+    if ((Get-Item -LiteralPath $folder).Attributes -band
+        [IO.FileAttributes]::ReparsePoint) {
+        throw 'The tempdb folder must not be a junction or symbolic link.'
+    }
+
+    & "$env:SystemRoot\System32\icacls.exe" $folder /grant 'NT SERVICE\MSSQLSERVER:(OI)(CI)F'
+    if ($LASTEXITCODE -ne 0) { throw 'Could not set the tempdb folder ACL.' }
+
+    if ((Get-Service -Name MSSQLSERVER).Status -ne 'Running') {
+        Start-Service -Name MSSQLSERVER
+    }
+
+    Add-Content -LiteralPath $log -Value "$(Get-Date -Format o) Folder and ACL ready; SQL service running."
+    exit 0
+} catch {
+    Add-Content -LiteralPath $log -Value "$(Get-Date -Format o) FAILED: $($_.Exception.Message)"
+    exit 1
+}
+```
+
+The disk checks use the characteristics you observed on this VM, **not** a fixed Windows disk number. If you later change the VM size or disk controller, revalidate those checks. A task exit code of `0` confirms folder setup and Windows service startup; the SQL query in step 3 confirms database readiness.
+
+**B. Register and test the task.** In **Task Scheduler → Create Task**:
+
+- **General:** Name it `SqlTempdbLocalStartup`. Set the account to `SYSTEM` and select **Run with highest privileges**. It must run without a user signed in.
+- **Triggers:** Create an **At startup** trigger.
+- **Actions:** Select **Start a program**. Use `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe` and arguments `-NoProfile -NonInteractive -File "C:\SqlAdmin\Start-SqlWithLocalTempdb.ps1"`.
+- Right-click the task and select **Run** while SQL still uses `H:`. Wait for it to finish. Confirm **Last Run Result** is `0x0`, check for a fresh success entry in `C:\SqlAdmin\TempdbStartup.log`, and run `icacls.exe 'D:\SQLTempDB'` to verify the SQL service identity has Full Control on the folder. This first test checks the task and ACL; it does **not** prove cold startup.
+
+**C. Apply the move in the maintenance window.** Drain application traffic and pause relevant jobs. In **SQL Server Configuration Manager → SQL Server Services**, change **SQL Server (MSSQLSERVER)** from **Automatic** to **Manual** so it cannot start before the task. Leave Agent’s startup mode unchanged. Run the nine saved `MoveCommand` statements in SSMS. If any statement fails, **do not restart** with a partial configuration; fix the error or use the rollback script. SQL will create fresh `tempdb` files at startup—**do not copy the files from `H:`**.
+
+## 3. Restart SQL and verify all nine active paths
+
+In the approved window, stop **SQL Server Agent** if running, then stop **SQL Server (MSSQLSERVER)**. Start the engine normally for **Route A**, or run **`SqlTempdbLocalStartup`** for **Route B**. Reconnect in SSMS and run:
+
+```sql
+SELECT
+    f.file_id,
+    f.type_desc,
+    f.name AS LogicalName,
+    f.physical_name AS ActivePath,
+    m.physical_name AS ConfiguredPath,
+    f.size / 128.0 AS CurrentSizeMB
+FROM tempdb.sys.database_files AS f
+JOIN sys.master_files AS m
+    ON m.database_id = DB_ID(N'tempdb')
+   AND m.file_id = f.file_id
+ORDER BY f.file_id;
+
+CREATE TABLE #TempdbProbe (id int NOT NULL PRIMARY KEY);
+INSERT INTO #TempdbProbe VALUES (1), (2), (3);
+SELECT COUNT(*) AS ExpectedThreeRows FROM #TempdbProbe;
+DROP TABLE #TempdbProbe;
+```
+
+**Pass:** There are exactly **eight `ROWS` and one `LOG`**; all nine active and configured paths are under `D:\SQLTempDB\`; and the probe returns `3`. If any file still points to `H:`, or the counts changed unexpectedly, don’t call the move complete. Check the SQL error log, verify your application databases are online, and run a smoke test from the normal application endpoint. Start Agent explicitly if it should be running, then resume the intended jobs.
+
+## 4. Prove unattended startup after local storage loss
+
+A normal SQL restart only proves the move works **while the folder already exists**. For the stronger test, use an isolated copy or a separately approved outage:
+
+1. Create a harmless marker file such as `D:\SQLTempDB\before-deallocation.txt`. Record the current SQL startup time and capture the passing query output.
+2. In Azure Portal, **Stop** the VM and wait for **Stopped (deallocated)**, then **Start** it. Don’t merely use **Restart**. Don’t sign in to prepare the folder or start SQL. Check readiness from an approved client on the application network.
+3. After the test, check whether the marker is gone. If it is gone and SQL is reachable with all nine files on `D:`, you have evidence that startup worked after the previous folder contents were lost. For Route B, also check the task result and the new entry in the persistent startup log.
+4. **If the marker survives, the test did not demonstrate temporary storage loss.** On an isolated copy, stop SQL and Agent, rename only `D:\SQLTempDB` to an unused name, and reboot. Then verify that a fresh folder and ACL appear and SQL starts without intervention. Don’t format `D:` or touch the page file.
+5. Record the time from VM start to application readiness. Afterward, monitor `D:` free space and `tempdb` growth during a representative workload before deciding whether to increase the current 8 MB file sizes.
+
+**Rollback:** If SQL still starts, revert the chosen folder-management configuration so it cannot reapply `D:`, run the nine saved `RollbackCommand` statements, restart SQL, and verify both path columns are back on `H:`. For Route B, disable the task and restore the original engine startup mode as part of the rollback. If SQL cannot start because `D:` is unavailable, keep Agent stopped and use Microsoft’s [system database failure-recovery procedure](https://learn.microsoft.com/en-us/sql/relational-databases/databases/move-system-databases#failure-recovery-procedure) to apply the rollback commands in `master`-only recovery mode before restarting normally.
